@@ -3,14 +3,111 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Chatbot;
+use App\Models\ChatbotConversation;
+use App\Models\ChatbotMessage;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class InboxController extends Controller
 {
-    public function index()      { abort(501); }
-    public function inboxCount() { abort(501); }
-    public function show()       { abort(501); }
-    public function reply()      { abort(501); }
-    public function messages()   { abort(501); }
-    public function takeOver()   { abort(501); }
-    public function close()      { abort(501); }
+    public function index(Chatbot $chatbot): View
+    {
+        $conversations = $chatbot->conversations()
+            ->whereIn('status', ['open', 'agent'])
+            ->withCount('messages')
+            ->orderByDesc('unread_agent')
+            ->orderByDesc('last_message_at')
+            ->paginate(20);
+
+        return view('admin.inbox.index', compact('chatbot', 'conversations'));
+    }
+
+    public function inboxCount(Chatbot $chatbot): JsonResponse
+    {
+        $count = $chatbot->conversations()
+            ->whereIn('status', ['open', 'agent'])
+            ->where('unread_agent', '>', 0)
+            ->count();
+
+        return response()->json(['count' => $count]);
+    }
+
+    public function show(Chatbot $chatbot, ChatbotConversation $conversation): View
+    {
+        $messages = $conversation->messages()->orderBy('id')->get();
+
+        $conversation->update(['unread_agent' => 0]);
+
+        return view('admin.inbox.show', compact('chatbot', 'conversation', 'messages'));
+    }
+
+    public function reply(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
+    {
+        $request->validate(['message' => 'required|string|max:2000']);
+
+        if ($conversation->isClosed()) {
+            return response()->json(['error' => 'Conversation is closed'], 422);
+        }
+
+        $message = ChatbotMessage::create([
+            'conversation_id' => $conversation->id,
+            'chatbot_id'      => $chatbot->id,
+            'role'            => 'agent',
+            'content'         => $request->message,
+        ]);
+
+        $conversation->update([
+            'status'          => 'agent',
+            'unread_agent'    => 0,
+            'last_message_at' => now(),
+            'handled_by'      => 'Admin',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => [
+                'id'         => $message->id,
+                'role'       => $message->role,
+                'content'    => $message->content,
+                'created_at' => $message->created_at,
+            ],
+        ]);
+    }
+
+    public function messages(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
+    {
+        $after    = (int) ($request->after ?? 0);
+        $messages = $conversation->messages()
+            ->where('id', '>', $after)
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($m) => [
+                'id'         => $m->id,
+                'role'       => $m->role,
+                'content'    => $m->content,
+                'created_at' => $m->created_at,
+            ]);
+
+        return response()->json(['messages' => $messages]);
+    }
+
+    public function takeOver(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
+    {
+        $conversation->update([
+            'status'     => 'agent',
+            'handled_by' => 'Admin',
+        ]);
+
+        return response()->json(['success' => true, 'status' => 'agent']);
+    }
+
+    public function close(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
+    {
+        $conversation->update(['status' => 'closed']);
+
+        return response()->json(['success' => true, 'status' => 'closed']);
+    }
 }
