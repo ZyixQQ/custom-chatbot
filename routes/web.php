@@ -3,12 +3,53 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\ChatbotController;
+use App\Http\Controllers\Admin\ChatbotSourceController;
+use App\Http\Controllers\Admin\ConversationController;
+use App\Http\Controllers\Admin\InboxController;
+use App\Http\Controllers\Admin\ChatbotSettingsController;
+use App\Http\Controllers\Admin\AnalyticsController;
 
 Route::get('/', function () {
     return view('welcome');
 });
 
 Route::prefix('admin')->name('admin.')->group(function () {
+
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+
     Route::resource('chatbots', ChatbotController::class);
+
+    Route::prefix('chatbots/{chatbot}')->name('chatbots.')->group(function () {
+
+        // Kaynaklar
+        Route::resource('sources', ChatbotSourceController::class)
+            ->only(['index', 'create', 'store', 'destroy']);
+        Route::post('sources/{source}/sync', [ChatbotSourceController::class, 'sync'])
+            ->name('sources.sync');
+
+        // Konuşma geçmişi
+        Route::resource('conversations', ConversationController::class)
+            ->only(['index', 'show', 'destroy']);
+
+        // Canlı destek inbox
+        Route::prefix('inbox')->name('inbox.')->group(function () {
+            Route::get('/',                          [InboxController::class, 'index'])->name('index');
+            Route::get('/count',                     [InboxController::class, 'inboxCount'])->name('count');
+            Route::get('/{conversation}',            [InboxController::class, 'show'])->name('show');
+            Route::post('/{conversation}/reply',     [InboxController::class, 'reply'])->name('reply');
+            Route::get('/{conversation}/messages',   [InboxController::class, 'messages'])->name('messages');
+            Route::post('/{conversation}/take-over', [InboxController::class, 'takeOver'])->name('takeover');
+            Route::post('/{conversation}/close',     [InboxController::class, 'close'])->name('close');
+        });
+
+        // Ayarlar
+        Route::get('settings',        [ChatbotSettingsController::class, 'edit'])->name('settings.edit');
+        Route::put('settings',        [ChatbotSettingsController::class, 'update'])->name('settings.update');
+        Route::post('regenerate-key', [ChatbotSettingsController::class, 'regenerateKey'])->name('regenerate-key');
+
+        // Analitik
+        Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics');
+
+    });
+
 });
