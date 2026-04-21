@@ -10,11 +10,13 @@ use App\AI\Drivers\OpenAiChatDriver;
 use App\AI\Drivers\OpenAiEmbeddingDriver;
 use App\AI\Drivers\VoyageEmbeddingDriver;
 use App\AI\Drivers\KeywordEmbeddingDriver;
+use App\Services\RagService;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->singleton(RagService::class);
         $this->app->bind(ChatProviderContract::class, function () {
             return match (config('ai.chat_provider')) {
                 'openai' => new OpenAiChatDriver(),
