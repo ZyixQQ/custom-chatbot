@@ -50,7 +50,7 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
-    command: php artisan queue:work --queue=sources,default --sleep=3 --tries=3
+    command: php artisan queue:work --queue=sources,default --sleep=3 --tries=3 --max-time=3600
     volumes:
       - ./:/var/www/html
     networks:
@@ -59,6 +59,8 @@ services:
       - mysql
       - redis
     restart: unless-stopped
+    env_file:
+      - .env
 
 networks:
   chatbot:

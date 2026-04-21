@@ -72,6 +72,15 @@ return [
             'after_commit' => false,
         ],
 
+        'redis-sources' => [
+            'driver'       => 'redis',
+            'connection'   => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue'        => 'sources',
+            'retry_after'  => 300,
+            'block_for'    => null,
+            'after_commit' => false,
+        ],
+
     ],
 
     /*
