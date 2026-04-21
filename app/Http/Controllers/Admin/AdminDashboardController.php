@@ -11,18 +11,24 @@ class AdminDashboardController extends Controller
 {
     public function index(): View
     {
-        $totalChatbots  = Chatbot::count();
-        $activeChatbots = Chatbot::where('is_active', true)->count();
+        $userId = auth()->id();
 
-        $monthlyConversations = ChatbotAnalytic::where('date', '>=', now()->startOfMonth())
+        $totalChatbots  = Chatbot::where('user_id', $userId)->count();
+        $activeChatbots = Chatbot::where('user_id', $userId)->where('is_active', true)->count();
+
+        $chatbotIds = Chatbot::where('user_id', $userId)->pluck('id');
+
+        $monthlyConversations = ChatbotAnalytic::whereIn('chatbot_id', $chatbotIds)
+            ->where('date', '>=', now()->startOfMonth())
             ->sum('total_conversations');
 
-        $monthlyMessages = ChatbotAnalytic::where('date', '>=', now()->startOfMonth())
+        $monthlyMessages = ChatbotAnalytic::whereIn('chatbot_id', $chatbotIds)
+            ->where('date', '>=', now()->startOfMonth())
             ->sum('total_messages');
 
-        $chartData = collect(range(6, 0))->map(function ($daysAgo) {
+        $chartData = collect(range(6, 0))->map(function ($daysAgo) use ($chatbotIds) {
             $date  = now()->subDays($daysAgo)->toDateString();
-            $count = ChatbotAnalytic::where('date', $date)->sum('total_conversations');
+            $count = ChatbotAnalytic::whereIn('chatbot_id', $chatbotIds)->where('date', $date)->sum('total_conversations');
 
             return [
                 'label' => now()->subDays($daysAgo)->format('d M'),

@@ -14,6 +14,7 @@ class Chatbot extends Model
     use HasFactory, HasUlids, SoftDeletes;
 
     protected $fillable = [
+        'user_id',
         'name',
         'api_key',
         'mode',
@@ -44,6 +45,11 @@ class Chatbot extends Model
                 $model->api_key = (string) Str::uuid();
             }
         });
+    }
+
+    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class);
     }
 
     public function sources(): HasMany

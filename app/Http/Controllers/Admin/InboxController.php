@@ -15,6 +15,7 @@ class InboxController extends Controller
 {
     public function index(Chatbot $chatbot): View
     {
+        $this->authorize('view', $chatbot);
         $conversations = $chatbot->conversations()
             ->whereIn('status', ['open', 'agent'])
             ->withCount('messages')
@@ -27,6 +28,7 @@ class InboxController extends Controller
 
     public function inboxCount(Chatbot $chatbot): JsonResponse
     {
+        $this->authorize('view', $chatbot);
         $count = $chatbot->conversations()
             ->whereIn('status', ['open', 'agent'])
             ->where('unread_agent', '>', 0)
@@ -37,6 +39,7 @@ class InboxController extends Controller
 
     public function show(Chatbot $chatbot, ChatbotConversation $conversation): View
     {
+        $this->authorize('view', $chatbot);
         $messages = $conversation->messages()->orderBy('id')->get();
 
         $conversation->update(['unread_agent' => 0]);
@@ -46,6 +49,7 @@ class InboxController extends Controller
 
     public function reply(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
     {
+        $this->authorize('view', $chatbot);
         $request->validate(['message' => 'required|string|max:2000']);
 
         if ($conversation->isClosed()) {
@@ -63,7 +67,7 @@ class InboxController extends Controller
             'status'          => 'agent',
             'unread_agent'    => 0,
             'last_message_at' => now(),
-            'handled_by'      => 'Admin',
+            'handled_by'      => auth()->user()->name,
         ]);
 
         return response()->json([
@@ -79,6 +83,7 @@ class InboxController extends Controller
 
     public function messages(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
     {
+        $this->authorize('view', $chatbot);
         $after    = (int) ($request->after ?? 0);
         $messages = $conversation->messages()
             ->where('id', '>', $after)
@@ -96,9 +101,10 @@ class InboxController extends Controller
 
     public function takeOver(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
     {
+        $this->authorize('view', $chatbot);
         $conversation->update([
             'status'     => 'agent',
-            'handled_by' => 'Admin',
+            'handled_by' => auth()->user()->name,
         ]);
 
         return response()->json(['success' => true, 'status' => 'agent']);
@@ -106,6 +112,7 @@ class InboxController extends Controller
 
     public function close(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
     {
+        $this->authorize('view', $chatbot);
         $conversation->update(['status' => 'closed']);
 
         return response()->json(['success' => true, 'status' => 'closed']);

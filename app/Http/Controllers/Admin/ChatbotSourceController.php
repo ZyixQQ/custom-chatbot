@@ -14,6 +14,7 @@ class ChatbotSourceController extends Controller
 {
     public function index(Chatbot $chatbot): View
     {
+        $this->authorize('view', $chatbot);
         $sources = $chatbot->sources()->latest()->get();
 
         return view('admin.sources.index', compact('chatbot', 'sources'));
@@ -21,11 +22,14 @@ class ChatbotSourceController extends Controller
 
     public function create(Chatbot $chatbot): View
     {
+        $this->authorize('update', $chatbot);
+
         return view('admin.sources.create', compact('chatbot'));
     }
 
     public function store(Request $request, Chatbot $chatbot): RedirectResponse
     {
+        $this->authorize('update', $chatbot);
         $request->validate(['title' => 'required|string|max:255', 'type' => 'required|in:url,pdf,text']);
 
         $data = [
@@ -60,6 +64,7 @@ class ChatbotSourceController extends Controller
 
     public function destroy(Chatbot $chatbot, ChatbotSource $source): RedirectResponse
     {
+        $this->authorize('update', $chatbot);
         $source->delete();
 
         return redirect()
@@ -69,6 +74,7 @@ class ChatbotSourceController extends Controller
 
     public function sync(Chatbot $chatbot, ChatbotSource $source): RedirectResponse
     {
+        $this->authorize('update', $chatbot);
         ProcessChatbotSource::dispatch($source);
 
         return redirect()

@@ -13,6 +13,7 @@ class ConversationController extends Controller
 {
     public function index(Request $request, Chatbot $chatbot): View
     {
+        $this->authorize('view', $chatbot);
         $query = $chatbot->conversations()->withCount('messages');
 
         if ($request->filled('status')) {
@@ -38,6 +39,7 @@ class ConversationController extends Controller
 
     public function show(Chatbot $chatbot, ChatbotConversation $conversation): View
     {
+        $this->authorize('view', $chatbot);
         $messages = $conversation->messages()->orderBy('id')->get();
 
         return view('admin.conversations.show', compact('chatbot', 'conversation', 'messages'));
@@ -45,6 +47,7 @@ class ConversationController extends Controller
 
     public function destroy(Chatbot $chatbot, ChatbotConversation $conversation): RedirectResponse
     {
+        $this->authorize('delete', $chatbot);
         $conversation->delete();
 
         return redirect()

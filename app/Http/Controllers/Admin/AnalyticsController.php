@@ -11,6 +11,7 @@ class AnalyticsController extends Controller
 {
     public function index(Chatbot $chatbot): View
     {
+        $this->authorize('view', $chatbot);
         $rows = ChatbotAnalytic::where('chatbot_id', $chatbot->id)
             ->where('date', '>=', now()->subDays(29)->toDateString())
             ->orderBy('date')

@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="http://localhost:8080/api/chatbot/0666d3dd-2c47-440d-9ae1-f946062ec4d9/widget?id=0666d3dd-2c47-440d-9ae1-f946062ec4d9"></script>
 
         <title>Laravel</title>
 

@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\ChatbotController;
 use App\Http\Controllers\Admin\ChatbotSourceController;
@@ -8,12 +8,14 @@ use App\Http\Controllers\Admin\ConversationController;
 use App\Http\Controllers\Admin\InboxController;
 use App\Http\Controllers\Admin\ChatbotSettingsController;
 use App\Http\Controllers\Admin\AnalyticsController;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return view('welcome');
+    return redirect()->route('admin.dashboard');
 });
 
-Route::prefix('admin')->name('admin.')->group(function () {
+// Admin panel — auth zorunlu
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
@@ -21,17 +23,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
     Route::prefix('chatbots/{chatbot}')->name('chatbots.')->group(function () {
 
-        // Kaynaklar
         Route::resource('sources', ChatbotSourceController::class)
             ->only(['index', 'create', 'store', 'destroy']);
         Route::post('sources/{source}/sync', [ChatbotSourceController::class, 'sync'])
             ->name('sources.sync');
 
-        // Konuşma geçmişi
         Route::resource('conversations', ConversationController::class)
             ->only(['index', 'show', 'destroy']);
 
-        // Canlı destek inbox
         Route::prefix('inbox')->name('inbox.')->group(function () {
             Route::get('/',                          [InboxController::class, 'index'])->name('index');
             Route::get('/count',                     [InboxController::class, 'inboxCount'])->name('count');
@@ -42,14 +41,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('/{conversation}/close',     [InboxController::class, 'close'])->name('close');
         });
 
-        // Ayarlar
         Route::get('settings',        [ChatbotSettingsController::class, 'edit'])->name('settings.edit');
         Route::put('settings',        [ChatbotSettingsController::class, 'update'])->name('settings.update');
         Route::post('regenerate-key', [ChatbotSettingsController::class, 'regenerateKey'])->name('regenerate-key');
 
-        // Analitik
         Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics');
 
     });
 
 });
+
+// Breeze profil rotaları
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+require __DIR__.'/auth.php';

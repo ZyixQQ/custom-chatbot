@@ -14,11 +14,14 @@ class ChatbotSettingsController extends Controller
 {
     public function edit(Chatbot $chatbot): View
     {
+        $this->authorize('update', $chatbot);
+
         return view('admin.settings.edit', compact('chatbot'));
     }
 
     public function update(Request $request, Chatbot $chatbot): RedirectResponse
     {
+        $this->authorize('update', $chatbot);
         $data = $request->validate([
             'name'                    => 'required|string|max:255',
             'mode'                    => 'required|in:ai,live,hybrid',
@@ -46,6 +49,7 @@ class ChatbotSettingsController extends Controller
 
     public function regenerateKey(Chatbot $chatbot): JsonResponse
     {
+        $this->authorize('update', $chatbot);
         $newKey = (string) Str::uuid();
         $chatbot->update(['api_key' => $newKey]);
 

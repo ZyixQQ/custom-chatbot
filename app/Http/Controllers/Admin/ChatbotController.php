@@ -12,7 +12,7 @@ class ChatbotController extends Controller
 {
     public function index(): View
     {
-        $chatbots = Chatbot::withCount('conversations')->latest()->get();
+        $chatbots = auth()->user()->chatbots()->withCount('conversations')->latest()->get();
 
         return view('admin.chatbots.index', compact('chatbots'));
     }
@@ -40,7 +40,8 @@ class ChatbotController extends Controller
 
         $data['allowed_domains']         = $this->parseLines($request->input('allowed_domains'));
         $data['handoff_trigger_phrases'] = $this->parseLines($request->input('handoff_trigger_phrases'));
-        $data['is_active']               = $request->boolean('is_active', true);
+        $data['is_active'] = $request->boolean('is_active', true);
+        $data['user_id']   = auth()->id();
 
         $chatbot = Chatbot::create($data);
 
@@ -51,6 +52,7 @@ class ChatbotController extends Controller
 
     public function show(Chatbot $chatbot): View
     {
+        $this->authorize('view', $chatbot);
         $chatbot->loadCount('conversations');
 
         return view('admin.chatbots.show', compact('chatbot'));
@@ -58,11 +60,14 @@ class ChatbotController extends Controller
 
     public function edit(Chatbot $chatbot): View
     {
+        $this->authorize('update', $chatbot);
+
         return view('admin.chatbots.edit', compact('chatbot'));
     }
 
     public function update(Request $request, Chatbot $chatbot): RedirectResponse
     {
+        $this->authorize('update', $chatbot);
         $data = $request->validate([
             'name'                    => 'required|string|max:255',
             'mode'                    => 'required|in:ai,live,hybrid',
@@ -90,6 +95,7 @@ class ChatbotController extends Controller
 
     public function destroy(Chatbot $chatbot): RedirectResponse
     {
+        $this->authorize('delete', $chatbot);
         $chatbot->delete();
 
         return redirect()
