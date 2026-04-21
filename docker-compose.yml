@@ -1,0 +1,68 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    volumes:
+      - ./:/var/www/html
+    networks:
+      - chatbot
+    depends_on:
+      - mysql
+      - redis
+    environment:
+      - PHP_OPCACHE_ENABLE=1
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - ./:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - chatbot
+    depends_on:
+      - app
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-chatbot}
+      MYSQL_USER: ${DB_USERNAME:-chatbot}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - chatbot
+    ports:
+      - "3306:3306"
+
+  redis:
+    image: redis:alpine
+    networks:
+      - chatbot
+    ports:
+      - "6379:6379"
+
+  queue:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    command: php artisan queue:work --queue=sources,default --sleep=3 --tries=3
+    volumes:
+      - ./:/var/www/html
+    networks:
+      - chatbot
+    depends_on:
+      - mysql
+      - redis
+    restart: unless-stopped
+
+networks:
+  chatbot:
+    driver: bridge
+
+volumes:
+  mysql_data:
