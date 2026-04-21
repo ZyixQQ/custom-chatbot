@@ -14,9 +14,8 @@ Route::middleware(ChatbotCors::class)->group(function () {
     // API Key doğrulama + domain kontrolü middleware'i ile korunan rotalar
     Route::middleware(ValidateChatbotApiKey::class)->group(function () {
 
-        Route::post('/chat/{api_key}/init', [ChatController::class, 'init']);
-
         Route::middleware('throttle:chat-api')->group(function () {
+            Route::post('/chat/{api_key}/init',    [ChatController::class, 'init']);
             Route::post('/chat/{api_key}',         [ChatController::class, 'message']);
             Route::post('/chat/{api_key}/handoff', [ChatController::class, 'requestHandoff']);
         });

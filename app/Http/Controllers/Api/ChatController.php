@@ -68,7 +68,7 @@ class ChatController extends Controller
             return response()->json(['error' => 'Conversation is closed'], 422);
         }
 
-        $userMessage = strip_tags($request->message);
+        $userMessage = strip_tags(preg_replace('/<(script|style)\b[^>]*>.*?<\/\1>/is', '', $request->message));
 
         $this->logRequest($request, $chatbot, 'message', $request->session_id, strlen($userMessage));
 
