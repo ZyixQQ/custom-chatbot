@@ -3,10 +3,63 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Chatbot;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
 
 class ChatbotSettingsController extends Controller
 {
-    public function edit()          { abort(501); }
-    public function update()        { abort(501); }
-    public function regenerateKey() { abort(501); }
+    public function edit(Chatbot $chatbot): View
+    {
+        return view('admin.settings.edit', compact('chatbot'));
+    }
+
+    public function update(Request $request, Chatbot $chatbot): RedirectResponse
+    {
+        $data = $request->validate([
+            'name'                    => 'required|string|max:255',
+            'mode'                    => 'required|in:ai,live,hybrid',
+            'system_prompt'           => 'nullable|string',
+            'handoff_trigger_phrases' => 'nullable|string',
+            'welcome_message'         => 'required|string|max:500',
+            'offline_message'         => 'required|string|max:500',
+            'widget_color'            => 'required|string|max:20',
+            'widget_position'         => 'required|in:bottom-right,bottom-left',
+            'widget_title'            => 'required|string|max:100',
+            'allowed_domains'         => 'nullable|string',
+            'is_active'               => 'nullable|boolean',
+        ]);
+
+        $data['allowed_domains']         = $this->parseLines($request->input('allowed_domains'));
+        $data['handoff_trigger_phrases'] = $this->parseLines($request->input('handoff_trigger_phrases'));
+        $data['is_active']               = $request->boolean('is_active', true);
+
+        $chatbot->update($data);
+
+        return redirect()
+            ->route('admin.chatbots.settings.edit', $chatbot)
+            ->with('success', 'Ayarlar kaydedildi.');
+    }
+
+    public function regenerateKey(Chatbot $chatbot): JsonResponse
+    {
+        $newKey = (string) Str::uuid();
+        $chatbot->update(['api_key' => $newKey]);
+
+        return response()->json(['api_key' => $newKey]);
+    }
+
+    private function parseLines(?string $value): ?array
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        return array_values(array_filter(
+            array_map('trim', explode("\n", $value))
+        ));
+    }
 }
