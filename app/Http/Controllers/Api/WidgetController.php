@@ -26,6 +26,8 @@ class WidgetController extends Controller
             '__CHATBOT_MODE__',
             '__OFFLINE_MESSAGE__',
             '__API_BASE_URL__',
+            '__SHOW_POWERED_BY__',
+            '__AVATAR_URL__',
         ], [
             $chatbot->widget_color,
             addslashes($chatbot->widget_title),
@@ -34,6 +36,8 @@ class WidgetController extends Controller
             $chatbot->mode,
             addslashes($chatbot->offline_message),
             rtrim(config('app.url'), '/') . '/api',
+            $chatbot->show_powered_by ? 'true' : 'false',
+            addslashes($chatbot->avatar_url ?? ''),
         ], $js);
 
         return response($js, 200, [

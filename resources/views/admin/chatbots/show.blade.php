@@ -4,6 +4,23 @@
 
 @section('content')
 
+@if(empty($chatbot->allowed_domains))
+<div class="mb-6 bg-yellow-50 border border-yellow-200 rounded-xl px-4 py-3 flex items-start gap-3">
+    <svg class="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+    </svg>
+    <div>
+        <p class="text-sm font-medium text-yellow-800">Domain kısıtlaması tanımlı değil</p>
+        <p class="text-xs text-yellow-700 mt-0.5">
+            API key'iniz herhangi bir siteden kullanılabilir. Güvenlik için
+            <a href="{{ route('admin.chatbots.settings.edit', $chatbot) }}" class="underline font-medium">Ayarlar</a>
+            sayfasından izin verilen domainleri ekleyin.
+        </p>
+    </div>
+</div>
+@endif
+
 <div class="flex items-center justify-between mb-6">
     <div class="flex items-center gap-3">
         <a href="{{ route('admin.chatbots.index') }}" class="text-gray-400 hover:text-gray-600">
@@ -20,7 +37,7 @@
             Düzenle
         </a>
         <form method="POST" action="{{ route('admin.chatbots.destroy', $chatbot) }}"
-              onsubmit="return confirm('Bu chatbotu silmek istediğinize emin misiniz?')">
+              onsubmit="return confirm('Bu chatbotu silmek istediğinize emin misiniz?\n\nEmbed kodunu web sitenizden kaldırmayı unutmayın, aksi halde site hata verir.')">
             @csrf @method('DELETE')
             <button type="submit"
                     class="text-sm font-medium text-red-600 hover:text-red-800 border border-red-200 px-4 py-2 rounded-lg transition">
@@ -92,6 +109,10 @@
                 <a href="{{ route('admin.chatbots.analytics', $chatbot) }}"
                    class="text-sm font-medium text-gray-600 hover:text-gray-800 border border-gray-200 px-4 py-2 rounded-lg transition">
                     Analitik
+                </a>
+                <a href="{{ route('admin.chatbots.test', $chatbot) }}"
+                   class="text-sm font-medium text-green-600 hover:text-green-800 border border-green-200 px-4 py-2 rounded-lg transition">
+                    Test Et
                 </a>
                 <a href="{{ route('admin.chatbots.settings.edit', $chatbot) }}"
                    class="text-sm font-medium text-gray-600 hover:text-gray-800 border border-gray-200 px-4 py-2 rounded-lg transition">

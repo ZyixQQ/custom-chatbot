@@ -28,12 +28,15 @@ class Chatbot extends Model
         'allowed_domains',
         'is_active',
         'owner_email',
+        'avatar_url',
+        'show_powered_by',
     ];
 
     protected $casts = [
         'allowed_domains'         => 'array',
         'handoff_trigger_phrases' => 'array',
         'is_active'               => 'boolean',
+        'show_powered_by'         => 'boolean',
     ];
 
     protected static function boot(): void

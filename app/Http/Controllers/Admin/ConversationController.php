@@ -7,7 +7,9 @@ use App\Models\Chatbot;
 use App\Models\ChatbotConversation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ConversationController extends Controller
 {
@@ -43,6 +45,37 @@ class ConversationController extends Controller
         $messages = $conversation->messages()->orderBy('id')->get();
 
         return view('admin.conversations.show', compact('chatbot', 'conversation', 'messages'));
+    }
+
+    public function export(Chatbot $chatbot): StreamedResponse
+    {
+        $this->authorize('view', $chatbot);
+
+        $filename = 'conversations-' . $chatbot->id . '-' . now()->format('Ymd') . '.csv';
+
+        return response()->streamDownload(function () use ($chatbot) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, ['session_id', 'status', 'message_count', 'visitor_ip', 'created_at', 'role', 'content', 'message_at']);
+
+            $chatbot->conversations()->with('messages')->orderByDesc('created_at')->chunk(100, function ($conversations) use ($handle) {
+                foreach ($conversations as $conv) {
+                    foreach ($conv->messages as $msg) {
+                        fputcsv($handle, [
+                            $conv->session_id,
+                            $conv->status,
+                            $conv->message_count,
+                            $conv->visitor_ip,
+                            $conv->created_at,
+                            $msg->role,
+                            $msg->content,
+                            $msg->created_at,
+                        ]);
+                    }
+                }
+            });
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv']);
     }
 
     public function destroy(Chatbot $chatbot, ChatbotConversation $conversation): RedirectResponse

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Chatbot;
 use App\Models\ChatbotAnalytic;
+use App\Services\PlanService;
 use Illuminate\View\View;
 
 class AdminDashboardController extends Controller
@@ -36,12 +37,16 @@ class AdminDashboardController extends Controller
             ];
         })->values()->all();
 
+        $user      = auth()->user();
+        $planLimits = PlanService::limits($user);
+
         return view('admin.dashboard', compact(
             'totalChatbots',
             'activeChatbots',
             'monthlyConversations',
             'monthlyMessages',
-            'chartData'
+            'chartData',
+            'planLimits'
         ));
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProcessChatbotSource;
 use App\Models\Chatbot;
 use App\Models\ChatbotSource;
+use App\Services\PlanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,6 +31,11 @@ class ChatbotSourceController extends Controller
     public function store(Request $request, Chatbot $chatbot): RedirectResponse
     {
         $this->authorize('update', $chatbot);
+
+        if (! PlanService::canAddSource(auth()->user(), $chatbot)) {
+            return back()->with('error', 'Plan limitinize ulaştınız. Daha fazla kaynak eklemek için planınızı yükseltin.');
+        }
+
         $request->validate(['title' => 'required|string|max:255', 'type' => 'required|in:url,pdf,text']);
 
         $data = [
@@ -40,13 +46,18 @@ class ChatbotSourceController extends Controller
 
         match ($request->type) {
             'url' => (function () use ($request, &$data) {
-                $request->validate(['source_url' => 'required|url']);
-                $data['source_url'] = $request->source_url;
+                $request->validate(['source_url' => 'required|url', 'refresh_hours' => 'nullable|integer|in:6,12,24,168']);
+                $data['source_url']    = $request->source_url;
+                $data['refresh_hours'] = $request->refresh_hours ?: null;
             })(),
             'pdf' => (function () use ($request, &$data) {
-                $request->validate(['pdf_file' => 'required|file|mimes:pdf|max:10240']);
-                $data['file_path'] = $request->file('pdf_file')
-                    ->store('chatbot-pdfs', 'local');
+                $request->validate(['pdf_file' => 'required|file|mimes:pdf|max:20480']);
+                $file = $request->file('pdf_file');
+                // MIME gerçekten PDF mi kontrol et (uzantı sahteciliğine karşı)
+                if ($file->getMimeType() !== 'application/pdf') {
+                    abort(422, 'Geçersiz dosya türü. Yalnızca PDF kabul edilmektedir.');
+                }
+                $data['file_path'] = $file->store('chatbot-pdfs', 'local');
             })(),
             'text' => (function () use ($request, &$data) {
                 $request->validate(['content' => 'required|string|min:50']);

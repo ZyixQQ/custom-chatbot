@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Chatbot;
+use App\Services\PlanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -12,18 +13,28 @@ class ChatbotController extends Controller
 {
     public function index(): View
     {
-        $chatbots = auth()->user()->chatbots()->withCount('conversations')->latest()->get();
+        $user     = auth()->user();
+        $chatbots = $user->chatbots()->withCount('conversations')->latest()->get();
+        $limits   = PlanService::limits($user);
+        $canCreate = PlanService::canCreateBot($user);
 
-        return view('admin.chatbots.index', compact('chatbots'));
+        return view('admin.chatbots.index', compact('chatbots', 'limits', 'canCreate'));
     }
 
     public function create(): View
     {
+        if (! PlanService::canCreateBot(auth()->user())) {
+            return redirect()->route('admin.chatbots.index')
+                ->with('error', 'Plan limitinize ulaştınız. Daha fazla bot oluşturmak için planınızı yükseltin.');
+        }
         return view('admin.chatbots.create');
     }
 
     public function store(Request $request): RedirectResponse
     {
+        if (! PlanService::canCreateBot(auth()->user())) {
+            return back()->with('error', 'Plan limitinize ulaştınız.');
+        }
         $data = $request->validate([
             'name'                    => 'required|string|max:255',
             'mode'                    => 'required|in:ai,live,hybrid',
@@ -101,6 +112,13 @@ class ChatbotController extends Controller
         return redirect()
             ->route('admin.chatbots.index')
             ->with('success', 'Chatbot silindi.');
+    }
+
+    public function test(Chatbot $chatbot): View
+    {
+        $this->authorize('view', $chatbot);
+
+        return view('admin.chatbots.test', compact('chatbot'));
     }
 
     private function parseLines(?string $value): ?array

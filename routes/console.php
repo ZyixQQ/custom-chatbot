@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('chatbot:aggregate-analytics')->dailyAt('00:30');
+Schedule::command('chatbot:refresh-sources')->hourly();

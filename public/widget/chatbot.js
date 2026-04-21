@@ -1,16 +1,20 @@
 (function () {
   'use strict';
 
-  const WIDGET_COLOR    = '__WIDGET_COLOR__';
-  const WIDGET_TITLE    = '__WIDGET_TITLE__';
-  const WIDGET_POSITION = '__WIDGET_POSITION__';
-  const WELCOME_MESSAGE = '__WELCOME_MESSAGE__';
-  const CHATBOT_MODE    = '__CHATBOT_MODE__';
-  const OFFLINE_MESSAGE = '__OFFLINE_MESSAGE__';
-  const API_BASE        = '__API_BASE_URL__';
+  const WIDGET_COLOR     = '__WIDGET_COLOR__';
+  const WIDGET_TITLE     = '__WIDGET_TITLE__';
+  const WIDGET_POSITION  = '__WIDGET_POSITION__';
+  const WELCOME_MESSAGE  = '__WELCOME_MESSAGE__';
+  const CHATBOT_MODE     = '__CHATBOT_MODE__';
+  const OFFLINE_MESSAGE  = '__OFFLINE_MESSAGE__';
+  const API_BASE         = '__API_BASE_URL__';
+  const SHOW_POWERED_BY  = __SHOW_POWERED_BY__;
+  const AVATAR_URL       = '__AVATAR_URL__';
   const API_KEY         = new URLSearchParams((document.currentScript.src.split('?')[1] || '')).get('id');
 
-  let sessionId     = null;
+  const STORAGE_KEY = 'sk_session_' + API_KEY;
+
+  let sessionId     = localStorage.getItem(STORAGE_KEY) || null;
   let isOpen        = false;
   let isLoading     = false;
   let isWaiting     = false;
@@ -79,6 +83,7 @@
         align-self: flex-start; display: flex; gap: 5px;
         padding: 10px 14px; background: #f3f4f6; border-radius: 14px;
       }
+      .sk-typing-label { font-size: 11px; color: #9ca3af; margin-left: 2px; align-self: center; }
       .sk-waiting span {
         width: 7px; height: 7px; background: #9ca3af; border-radius: 50%;
         animation: sk-bounce 1.2s infinite;
@@ -139,7 +144,8 @@
     win.setAttribute('aria-label', WIDGET_TITLE);
     win.innerHTML = `
       <div id="sk-header">
-        <span>${escHtml(WIDGET_TITLE)}</span>
+        ${AVATAR_URL ? '<img src="' + escHtml(AVATAR_URL) + '" style="width:28px;height:28px;border-radius:50%;object-fit:cover;margin-right:8px;" alt="">' : ''}
+        <span style="flex:1">${escHtml(WIDGET_TITLE)}</span>
         <button id="sk-close" aria-label="Kapat">&times;</button>
       </div>
       <div id="sk-status"></div>
@@ -152,7 +158,7 @@
           <textarea id="sk-input" rows="1" placeholder="Mesajınızı yazın..." aria-label="Mesaj"></textarea>
           <button id="sk-send" type="submit">Gönder</button>
         </form>
-        <div id="sk-branding">Sanal Köprü</div>
+        ${SHOW_POWERED_BY ? '<div id="sk-branding">Powered by <strong>Chatbot</strong></div>' : ''}
       </div>
     `;
 
@@ -181,10 +187,15 @@
   // ─── 3. Session ───────────────────────────────────────────────────────────────
 
   function initSession() {
+    if (sessionId) {
+      resumeSession();
+      return;
+    }
     fetch(API_BASE + '/chat/' + API_KEY + '/init', { method: 'POST' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         sessionId = data.session_id;
+        localStorage.setItem(STORAGE_KEY, sessionId);
         addMessage(WELCOME_MESSAGE, 'bot');
 
         if (CHATBOT_MODE === 'live') {
@@ -195,6 +206,36 @@
       })
       .catch(function () {
         addMessage('Bağlantı hatası. Lütfen sayfayı yenileyin.', 'bot');
+      });
+  }
+
+  function resumeSession() {
+    fetch(API_BASE + '/chat/' + API_KEY + '/poll?session_id=' + encodeURIComponent(sessionId) + '&after=0')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.closed || data.error) {
+          localStorage.removeItem(STORAGE_KEY);
+          sessionId = null;
+          initSession();
+          return;
+        }
+        if (data.messages && data.messages.length > 0) {
+          data.messages.forEach(function (m) {
+            addMessage(m.content, m.role);
+            lastMessageId = m.id;
+          });
+        } else {
+          addMessage(WELCOME_MESSAGE, 'bot');
+        }
+        if (data.status === 'open' || data.status === 'agent') {
+          setWaiting(true);
+          startPolling();
+        }
+      })
+      .catch(function () {
+        localStorage.removeItem(STORAGE_KEY);
+        sessionId = null;
+        initSession();
       });
   }
 
@@ -350,7 +391,7 @@
       const messages = document.getElementById('sk-messages');
       const dots = document.createElement('div');
       dots.className = 'sk-waiting';
-      dots.innerHTML = '<span></span><span></span><span></span>';
+      dots.innerHTML = '<span></span><span></span><span></span><span class="sk-typing-label">Yazıyor...</span>';
       messages.appendChild(dots);
       messages.scrollTop = messages.scrollHeight;
     } else {

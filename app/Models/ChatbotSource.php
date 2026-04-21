@@ -21,6 +21,7 @@ class ChatbotSource extends Model
         'chunk_count',
         'error_message',
         'last_synced_at',
+        'refresh_hours',
     ];
 
     protected $casts = [

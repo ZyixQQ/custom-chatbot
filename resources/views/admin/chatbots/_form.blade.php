@@ -124,6 +124,23 @@
         <p class="mt-1 text-xs text-gray-400">Boş bırakılırsa tüm domainlerden erişime izin verilir.</p>
     </div>
 
+    {{-- Widget görünümü --}}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Avatar URL <span class="text-gray-400 font-normal">(opsiyonel)</span></label>
+            <input type="url" name="avatar_url" value="{{ old('avatar_url', $chatbot->avatar_url ?? '') }}"
+                   placeholder="https://example.com/logo.png"
+                   class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+            <p class="mt-1 text-xs text-gray-400">Widget başlığında gösterilecek logo/avatar.</p>
+        </div>
+        <div class="flex items-center gap-3 pt-6">
+            <input type="checkbox" id="show_powered_by" name="show_powered_by" value="1"
+                   class="w-4 h-4 text-indigo-600 rounded"
+                   {{ old('show_powered_by', $chatbot->show_powered_by ?? true) ? 'checked' : '' }}>
+            <label for="show_powered_by" class="text-sm font-medium text-gray-700">"Powered by" yazısını göster</label>
+        </div>
+    </div>
+
 </div>
 
 <script>

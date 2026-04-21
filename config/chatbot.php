@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'plans' => [
+        'free'       => ['bots' => 1,  'sources' => 3,  'messages_per_month' => 100],
+        'starter'    => ['bots' => 3,  'sources' => 10, 'messages_per_month' => 1000],
+        'pro'        => ['bots' => 10, 'sources' => 50, 'messages_per_month' => 10000],
+        'enterprise' => ['bots' => -1, 'sources' => -1, 'messages_per_month' => -1],
+    ],
+
     'chunk_size'         => env('CHATBOT_CHUNK_SIZE', 500),
     'chunk_overlap'      => env('CHATBOT_CHUNK_OVERLAP', 50),
     'max_context_chunks' => env('CHATBOT_MAX_CONTEXT_CHUNKS', 5),

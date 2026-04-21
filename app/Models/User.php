@@ -22,6 +22,12 @@ class User extends Authenticatable implements MustVerifyEmail
         'name',
         'email',
         'password',
+        'is_available',
+        'notify_new_conversation',
+        'notify_new_message',
+        'is_admin',
+        'plan',
+        'is_suspended',
     ];
 
     /**
@@ -42,8 +48,13 @@ class User extends Authenticatable implements MustVerifyEmail
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
+            'email_verified_at'        => 'datetime',
+            'password'                 => 'hashed',
+            'is_available'             => 'boolean',
+            'notify_new_conversation'  => 'boolean',
+            'notify_new_message'       => 'boolean',
+            'is_admin'                 => 'boolean',
+            'is_suspended'             => 'boolean',
         ];
     }
 

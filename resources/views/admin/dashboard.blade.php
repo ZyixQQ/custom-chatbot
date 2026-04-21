@@ -4,6 +4,60 @@
 
 @section('content')
 
+@if($totalChatbots === 0)
+<div class="mb-8 bg-indigo-50 border border-indigo-200 rounded-xl p-8 text-center">
+    <div class="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
+        <svg class="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
+        </svg>
+    </div>
+    <h3 class="text-lg font-semibold text-indigo-800 mb-2">İlk chatbotunuzu oluşturun</h3>
+    <p class="text-sm text-indigo-600 mb-6 max-w-md mx-auto">
+        AI, Canlı Destek veya Hibrit modda bir chatbot oluşturun, kaynaklar ekleyerek eğitin ve web sitenize tek satır kod ile ekleyin.
+    </p>
+    <a href="{{ route('admin.chatbots.create') }}"
+       class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-6 py-3 rounded-lg transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+        </svg>
+        Chatbot Oluştur
+    </a>
+</div>
+@endif
+
+{{-- Plan Banner --}}
+@php
+    $user = auth()->user();
+    $botLimit = $planLimits['bots'];
+    $botUsed  = $totalChatbots;
+    $botPct   = $botLimit > 0 ? min(100, round($botUsed / $botLimit * 100)) : 0;
+    $nearLimit = $botLimit > 0 && $botPct >= 80;
+@endphp
+<div class="mb-6 bg-white border border-gray-200 rounded-xl px-5 py-4 flex flex-wrap items-center gap-4">
+    <div>
+        <p class="text-xs text-gray-400">Planınız</p>
+        <p class="text-sm font-semibold text-indigo-700">{{ ucfirst($user->plan) }}</p>
+    </div>
+    <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between text-xs text-gray-500 mb-1">
+            <span>Chatbot kullanımı</span>
+            <span>{{ $botUsed }} / {{ $botLimit === -1 ? '∞' : $botLimit }}</span>
+        </div>
+        @if($botLimit > 0)
+        <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+            <div class="h-full rounded-full {{ $nearLimit ? 'bg-amber-500' : 'bg-indigo-500' }}"
+                 style="width: {{ $botPct }}%"></div>
+        </div>
+        @endif
+    </div>
+    @if($nearLimit)
+    <span class="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
+        Limit dolmak üzere
+    </span>
+    @endif
+</div>
+
 {{-- Stat Cards --}}
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
 

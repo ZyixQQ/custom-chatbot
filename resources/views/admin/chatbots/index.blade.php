@@ -54,7 +54,7 @@
                         <a href="{{ route('admin.chatbots.edit', $chatbot) }}"
                            class="text-sm text-gray-500 hover:text-gray-700 font-medium">Düzenle</a>
                         <form method="POST" action="{{ route('admin.chatbots.destroy', $chatbot) }}"
-                              onsubmit="return confirm('Silmek istediğinize emin misiniz?')">
+                              onsubmit="return confirm('Bu chatbotu silmek istediğinize emin misiniz?\n\nEmbed kodunu web sitenizden kaldırmayı unutmayın.')">
                             @csrf @method('DELETE')
                             <button type="submit" class="text-sm text-red-500 hover:text-red-700 font-medium">Sil</button>
                         </form>

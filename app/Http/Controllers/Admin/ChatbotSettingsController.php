@@ -34,11 +34,14 @@ class ChatbotSettingsController extends Controller
             'widget_title'            => 'required|string|max:100',
             'allowed_domains'         => 'nullable|string',
             'is_active'               => 'nullable|boolean',
+            'avatar_url'              => 'nullable|url|max:500',
+            'show_powered_by'         => 'nullable|boolean',
         ]);
 
         $data['allowed_domains']         = $this->parseLines($request->input('allowed_domains'));
         $data['handoff_trigger_phrases'] = $this->parseLines($request->input('handoff_trigger_phrases'));
         $data['is_active']               = $request->boolean('is_active', true);
+        $data['show_powered_by']         = $request->boolean('show_powered_by', true);
 
         $chatbot->update($data);
 

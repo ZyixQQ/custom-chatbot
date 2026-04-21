@@ -46,6 +46,6 @@ class RegisteredUserController extends Controller
 
         Auth::login($user);
 
-        return redirect(route('admin.dashboard'));
+        return redirect(route('admin.chatbots.create'))->with('success', 'Hoş geldiniz! İlk chatbotunuzu oluşturarak başlayın.');
     }
 }

@@ -8,6 +8,8 @@ use App\Models\Chatbot;
 use App\Models\ChatbotAnalytic;
 use App\Models\ChatbotConversation;
 use App\Models\ChatbotMessage;
+use App\Notifications\NewConversationNotification;
+use App\Notifications\NewMessageNotification;
 use App\Services\RagService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,14 +40,21 @@ class ChatController extends Controller
 
         $this->logRequest($request, $chatbot, 'init', $conversation->session_id);
 
+        // Live / Hybrid modda botun sahibine yeni konuşma bildirimi gönder
+        if ($chatbot->isLiveEnabled() && $chatbot->user) {
+            $chatbot->user->notify(new NewConversationNotification($conversation, $chatbot));
+        }
+
         return response()->json([
-            'session_id'      => $conversation->session_id,
-            'welcome_message' => $chatbot->welcome_message,
-            'widget_color'    => $chatbot->widget_color,
-            'widget_title'    => $chatbot->widget_title,
-            'widget_position' => $chatbot->widget_position,
-            'mode'            => $chatbot->mode,
-            'waiting_message' => 'Bir temsilci yakında yanıt verecek...',
+            'session_id'       => $conversation->session_id,
+            'welcome_message'  => $chatbot->welcome_message,
+            'widget_color'     => $chatbot->widget_color,
+            'widget_title'     => $chatbot->widget_title,
+            'widget_position'  => $chatbot->widget_position,
+            'mode'             => $chatbot->mode,
+            'waiting_message'  => 'Bir temsilci yakında yanıt verecek...',
+            'avatar_url'       => $chatbot->avatar_url,
+            'show_powered_by'  => $chatbot->show_powered_by,
         ]);
     }
 
@@ -82,6 +91,15 @@ class ChatController extends Controller
         $conversation->increment('message_count');
         $conversation->increment('unread_agent');
         $conversation->update(['last_message_at' => now()]);
+
+        // notify_new_message tercihi açıksa botun sahibine bildirim gönder
+        if ($chatbot->isLiveEnabled() && $chatbot->user && $chatbot->user->notify_new_message) {
+            $savedMsg = ChatbotMessage::where('conversation_id', $conversation->id)
+                ->where('role', 'user')->latest()->first();
+            if ($savedMsg) {
+                $chatbot->user->notify(new NewMessageNotification($savedMsg, $conversation, $chatbot));
+            }
+        }
 
         return match ($chatbot->mode) {
             'live'   => $this->handleLiveMode($conversation),

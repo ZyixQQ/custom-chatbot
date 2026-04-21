@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\ConversationController;
 use App\Http\Controllers\Admin\InboxController;
 use App\Http\Controllers\Admin\ChatbotSettingsController;
 use App\Http\Controllers\Admin\AnalyticsController;
+use App\Http\Controllers\Admin\SuperAdminController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -30,6 +31,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified'])->group(
 
         Route::resource('conversations', ConversationController::class)
             ->only(['index', 'show', 'destroy']);
+        Route::get('conversations/export', [ConversationController::class, 'export'])->name('conversations.export');
 
         Route::prefix('inbox')->name('inbox.')->group(function () {
             Route::get('/',                          [InboxController::class, 'index'])->name('index');
@@ -46,9 +48,37 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified'])->group(
         Route::post('regenerate-key', [ChatbotSettingsController::class, 'regenerateKey'])->name('regenerate-key');
 
         Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics');
+        Route::get('test',      [ChatbotController::class, 'test'])->name('test');
 
     });
 
+});
+
+// Super Admin panel
+Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'verified', 'is_admin'])->group(function () {
+    Route::get('/',              [SuperAdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/users',         [SuperAdminController::class, 'users'])->name('users');
+    Route::post('/users/{user}/suspend',  [SuperAdminController::class, 'suspend'])->name('users.suspend');
+    Route::post('/users/{user}/plan',     [SuperAdminController::class, 'setPlan'])->name('users.plan');
+});
+
+// Ajans durumu toggle
+Route::middleware(['auth'])->post('/admin/availability', function () {
+    $user = auth()->user();
+    $user->update(['is_available' => ! $user->is_available]);
+    return back()->with('success', $user->is_available ? 'Çevrimiçi durumuna geçildi.' : 'Çevrimdışı durumuna geçildi.');
+})->name('admin.availability.toggle');
+
+// Bildirim tercihleri
+Route::middleware(['auth'])->group(function () {
+    Route::get('/admin/notifications', fn () => view('admin.account.notifications'))->name('admin.notifications');
+    Route::patch('/admin/notification-preferences', function (\Illuminate\Http\Request $request) {
+        $request->user()->update([
+            'notify_new_conversation' => $request->boolean('notify_new_conversation'),
+            'notify_new_message'      => $request->boolean('notify_new_message'),
+        ]);
+        return back()->with('success', 'Bildirim tercihleri kaydedildi.');
+    })->name('admin.notifications.update');
 });
 
 // Breeze profil rotaları

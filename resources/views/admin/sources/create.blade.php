@@ -66,6 +66,18 @@
                        placeholder="https://example.com/sayfa"
                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
                 @error('source_url') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+
+                <div class="mt-3">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Otomatik Yenileme</label>
+                    <select name="refresh_hours"
+                            class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400">
+                        <option value="">Yenileme yok</option>
+                        <option value="6"   {{ old('refresh_hours') == '6'   ? 'selected' : '' }}>Her 6 saatte bir</option>
+                        <option value="12"  {{ old('refresh_hours') == '12'  ? 'selected' : '' }}>Her 12 saatte bir</option>
+                        <option value="24"  {{ old('refresh_hours') == '24'  ? 'selected' : '' }}>Her gün</option>
+                        <option value="168" {{ old('refresh_hours') == '168' ? 'selected' : '' }}>Her hafta</option>
+                    </select>
+                </div>
             </div>
 
             {{-- PDF field --}}
