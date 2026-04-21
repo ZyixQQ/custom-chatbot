@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use App\AI\Contracts\ChatProviderContract;
 use App\AI\Contracts\EmbeddingProviderContract;
@@ -35,6 +38,16 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        //
+        RateLimiter::for('chat-api', function (Request $request) {
+            $key = $request->route('api_key') . '|' . $request->ip();
+            return Limit::perMinute(
+                config('chatbot.rate_limit_per_minute', 30)
+            )->by($key);
+        });
+
+        RateLimiter::for('chat-poll', function (Request $request) {
+            $key = ($request->input('session_id') ?? $request->ip());
+            return Limit::perMinute(20)->by($key);
+        });
     }
 }

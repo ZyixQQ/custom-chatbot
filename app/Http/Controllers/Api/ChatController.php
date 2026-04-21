@@ -2,33 +2,271 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\AI\Contracts\ChatProviderContract;
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Models\Chatbot;
+use App\Models\ChatbotAnalytic;
+use App\Models\ChatbotConversation;
+use App\Models\ChatbotMessage;
+use App\Services\RagService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class ChatController extends Controller
 {
-    public function init(string $api_key): JsonResponse
+    public function __construct(private RagService $rag) {}
+
+    public function init(Request $request, string $api_key): JsonResponse
     {
-        // ADIM 6'da implement edilecek
-        return response()->json(['message' => 'not implemented'], 501);
+        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
+
+        if (! $chatbot) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $status = match ($chatbot->mode) {
+            'live'   => 'open',
+            default  => 'bot',
+        };
+
+        $conversation = ChatbotConversation::create([
+            'chatbot_id'  => $chatbot->id,
+            'session_id'  => (string) Str::uuid(),
+            'status'      => $status,
+            'visitor_ip'  => $request->ip(),
+            'visitor_ua'  => $request->userAgent(),
+        ]);
+
+        return response()->json([
+            'session_id'      => $conversation->session_id,
+            'welcome_message' => $chatbot->welcome_message,
+            'widget_color'    => $chatbot->widget_color,
+            'widget_title'    => $chatbot->widget_title,
+            'widget_position' => $chatbot->widget_position,
+            'mode'            => $chatbot->mode,
+            'waiting_message' => 'Bir temsilci yakında yanıt verecek...',
+        ]);
     }
 
     public function message(Request $request, string $api_key): JsonResponse
     {
-        // ADIM 6'da implement edilecek
-        return response()->json(['message' => 'not implemented'], 501);
+        $request->validate([
+            'session_id' => 'required|string',
+            'message'    => 'required|string|max:1000',
+        ]);
+
+        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
+        if (! $chatbot) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $conversation = ChatbotConversation::where('session_id', $request->session_id)->first();
+        if (! $conversation) {
+            return response()->json(['error' => 'Conversation not found'], 404);
+        }
+
+        if ($conversation->isClosed()) {
+            return response()->json(['error' => 'Conversation is closed'], 422);
+        }
+
+        $userMessage = strip_tags($request->message);
+
+        ChatbotMessage::create([
+            'conversation_id' => $conversation->id,
+            'chatbot_id'      => $chatbot->id,
+            'role'            => 'user',
+            'content'         => $userMessage,
+        ]);
+
+        $conversation->increment('message_count');
+        $conversation->increment('unread_agent');
+        $conversation->update(['last_message_at' => now()]);
+
+        return match ($chatbot->mode) {
+            'live'   => $this->handleLiveMode($conversation),
+            'hybrid' => $this->handleHybridMode($request, $chatbot, $conversation, $userMessage),
+            default  => $this->handleAiMode($chatbot, $conversation, $userMessage),
+        };
     }
 
     public function poll(Request $request, string $api_key): JsonResponse
     {
-        // ADIM 6'da implement edilecek
-        return response()->json(['message' => 'not implemented'], 501);
+        $request->validate([
+            'session_id' => 'required|string',
+            'after'      => 'nullable|integer',
+        ]);
+
+        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
+        if (! $chatbot) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $conversation = ChatbotConversation::where('session_id', $request->session_id)->first();
+        if (! $conversation) {
+            return response()->json(['error' => 'Conversation not found'], 404);
+        }
+
+        if ($conversation->isClosed()) {
+            return response()->json(['closed' => true]);
+        }
+
+        $after    = (int) ($request->after ?? 0);
+        $messages = ChatbotMessage::where('conversation_id', $conversation->id)
+            ->where('id', '>', $after)
+            ->whereIn('role', ['bot', 'agent'])
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($m) => [
+                'id'         => $m->id,
+                'role'       => $m->role,
+                'content'    => $m->content,
+                'created_at' => $m->created_at,
+            ]);
+
+        return response()->json([
+            'messages' => $messages,
+            'status'   => $conversation->status,
+            'closed'   => false,
+        ]);
     }
 
     public function requestHandoff(Request $request, string $api_key): JsonResponse
     {
-        // ADIM 6'da implement edilecek
-        return response()->json(['message' => 'not implemented'], 501);
+        $request->validate([
+            'session_id' => 'required|string',
+        ]);
+
+        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
+        if (! $chatbot) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        $conversation = ChatbotConversation::where('session_id', $request->session_id)->first();
+        if (! $conversation) {
+            return response()->json(['error' => 'Conversation not found'], 404);
+        }
+
+        if ($conversation->isHandledByAgent()) {
+            return response()->json(['already_assigned' => true]);
+        }
+
+        $conversation->update([
+            'status'       => 'open',
+            'unread_agent' => $conversation->unread_agent + 1,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Temsilci bağlanıyor, lütfen bekleyin.',
+        ]);
+    }
+
+    private function handleLiveMode(ChatbotConversation $conversation): JsonResponse
+    {
+        return response()->json([
+            'reply'      => null,
+            'waiting'    => true,
+            'session_id' => $conversation->session_id,
+        ]);
+    }
+
+    private function handleAiMode(Chatbot $chatbot, ChatbotConversation $conversation, string $userMessage): JsonResponse
+    {
+        $reply = $this->aiReply($chatbot, $conversation, $userMessage);
+
+        return response()->json([
+            'reply'      => $reply,
+            'waiting'    => false,
+            'session_id' => $conversation->session_id,
+        ]);
+    }
+
+    private function handleHybridMode(Request $request, Chatbot $chatbot, ChatbotConversation $conversation, string $userMessage): JsonResponse
+    {
+        // Agent devraldı
+        if ($conversation->isHandledByAgent()) {
+            return response()->json([
+                'reply'      => null,
+                'waiting'    => true,
+                'session_id' => $conversation->session_id,
+            ]);
+        }
+
+        // Agent bekleniyor ama henüz atanmadı
+        if ($conversation->status === 'open') {
+            $reply = $this->aiReply($chatbot, $conversation, $userMessage);
+            return response()->json([
+                'reply'      => $reply,
+                'waiting'    => false,
+                'session_id' => $conversation->session_id,
+            ]);
+        }
+
+        // Bot aktif — AI cevap ver, handoff trigger kontrol et
+        $reply = $this->aiReply($chatbot, $conversation, $userMessage);
+
+        $phrases  = $chatbot->handoff_trigger_phrases ?? [];
+        $triggered = ! empty($phrases) && collect($phrases)->contains(
+            fn ($phrase) => str_contains(mb_strtolower($userMessage), mb_strtolower($phrase))
+        );
+
+        if ($triggered) {
+            $conversation->update(['status' => 'open']);
+
+            return response()->json([
+                'reply'             => $reply,
+                'handoff_triggered' => true,
+                'waiting'           => true,
+                'session_id'        => $conversation->session_id,
+            ]);
+        }
+
+        return response()->json([
+            'reply'      => $reply,
+            'waiting'    => false,
+            'session_id' => $conversation->session_id,
+        ]);
+    }
+
+    private function aiReply(Chatbot $chatbot, ChatbotConversation $conversation, string $userMessage): string
+    {
+        $chunks  = $this->rag->findRelevantChunks($chatbot, $userMessage, config('chatbot.max_context_chunks'));
+        $context = implode("\n\n---\n\n", $chunks);
+
+        $systemPrompt = $chatbot->system_prompt ?? '';
+        if (! empty($context)) {
+            $systemPrompt .= "\n\nKnowledge Base:\n" . $context;
+        }
+
+        $history = $conversation->messages()
+            ->whereIn('role', ['user', 'bot'])
+            ->orderBy('id')
+            ->take(20)
+            ->get()
+            ->map(fn ($m) => [
+                'role'    => $m->role === 'bot' ? 'assistant' : 'user',
+                'content' => $m->content,
+            ])
+            ->all();
+
+        $chatProvider = app(ChatProviderContract::class);
+        $reply        = $chatProvider->complete($systemPrompt, $history, config('chatbot.max_tokens'));
+
+        ChatbotMessage::create([
+            'conversation_id' => $conversation->id,
+            'chatbot_id'      => $chatbot->id,
+            'role'            => 'bot',
+            'content'         => $reply,
+        ]);
+
+        $conversation->update(['last_message_at' => now()]);
+
+        ChatbotAnalytic::updateOrCreate(
+            ['chatbot_id' => $chatbot->id, 'date' => today()],
+            ['bot_handled' => \DB::raw('bot_handled + 1')]
+        );
+
+        return $reply;
     }
 }
