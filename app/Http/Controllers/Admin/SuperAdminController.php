@@ -49,4 +49,30 @@ class SuperAdminController extends Controller
         $user->update(['plan' => $request->plan]);
         return back()->with('success', 'Plan güncellendi.');
     }
+
+    public function createUser()
+    {
+        return view('superadmin.create-user');
+    }
+
+    public function storeUser(Request $request)
+    {
+        $data = $request->validate([
+            'name'     => 'required|string|max:255',
+            'email'    => 'required|email|unique:users,email',
+            'password' => 'required|string|min:8',
+            'plan'     => 'required|in:free,starter,pro,enterprise',
+        ]);
+
+        $user = User::create([
+            'name'              => $data['name'],
+            'email'             => $data['email'],
+            'password'          => bcrypt($data['password']),
+            'plan'              => $data['plan'],
+            'email_verified_at' => now(),
+        ]);
+
+        return redirect()->route('superadmin.users')
+            ->with('success', "Kullanıcı oluşturuldu: {$user->email}");
+    }
 }

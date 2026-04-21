@@ -16,14 +16,24 @@ class InboxController extends Controller
     public function index(Chatbot $chatbot): View
     {
         $this->authorize('view', $chatbot);
-        $conversations = $chatbot->conversations()
-            ->whereIn('status', ['open', 'agent'])
-            ->withCount('messages')
+
+        $filter = request('filter', 'active');
+        $query  = $chatbot->conversations()->withCount('messages');
+
+        match ($filter) {
+            'waiting' => $query->where('status', 'open'),
+            'mine'    => $query->whereIn('status', ['open', 'agent'])->where('handled_by', auth()->user()->name),
+            'bot'     => $query->where('status', 'bot'),
+            'closed'  => $query->where('status', 'closed'),
+            default   => $query->whereIn('status', ['open', 'agent', 'bot']),
+        };
+
+        $conversations = $query
             ->orderByDesc('unread_agent')
             ->orderByDesc('last_message_at')
-            ->paginate(20);
+            ->paginate(30);
 
-        return view('admin.inbox.index', compact('chatbot', 'conversations'));
+        return view('admin.inbox.index', compact('chatbot', 'conversations', 'filter'));
     }
 
     public function inboxCount(Chatbot $chatbot): JsonResponse
@@ -108,6 +118,17 @@ class InboxController extends Controller
         ]);
 
         return response()->json(['success' => true, 'status' => 'agent']);
+    }
+
+    public function handBack(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse
+    {
+        $this->authorize('view', $chatbot);
+        $conversation->update([
+            'status'     => 'bot',
+            'handled_by' => null,
+        ]);
+
+        return response()->json(['success' => true, 'status' => 'bot']);
     }
 
     public function close(Request $request, Chatbot $chatbot, ChatbotConversation $conversation): JsonResponse

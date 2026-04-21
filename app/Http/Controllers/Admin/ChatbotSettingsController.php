@@ -33,6 +33,7 @@ class ChatbotSettingsController extends Controller
             'widget_position'         => 'required|in:bottom-right,bottom-left',
             'widget_title'            => 'required|string|max:100',
             'allowed_domains'         => 'nullable|string',
+            'language'                => 'nullable|in:tr,en,de,fr,es',
             'is_active'               => 'nullable|boolean',
             'avatar_url'              => 'nullable|url|max:500',
             'show_powered_by'         => 'nullable|boolean',

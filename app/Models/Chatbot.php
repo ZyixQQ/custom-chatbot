@@ -30,6 +30,7 @@ class Chatbot extends Model
         'owner_email',
         'avatar_url',
         'show_powered_by',
+        'language',
     ];
 
     protected $casts = [

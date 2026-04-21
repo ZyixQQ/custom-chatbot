@@ -19,9 +19,15 @@
 
     <div class="flex gap-3" id="action-btns">
         @if($conversation->status !== 'agent')
-        <button onclick="takeOver()"
+        <button id="btn-takeover" onclick="takeOver()"
                 class="text-sm font-medium text-indigo-600 hover:text-indigo-800 border border-indigo-200 px-4 py-2 rounded-lg transition">
             Devral
+        </button>
+        @endif
+        @if($conversation->status === 'agent')
+        <button id="btn-handback" onclick="handBackToBot()"
+                class="text-sm font-medium text-violet-600 hover:text-violet-800 border border-violet-200 px-4 py-2 rounded-lg transition">
+            Yapay Zekaya Devret
         </button>
         @endif
         @if(!$conversation->isClosed())
@@ -109,25 +115,46 @@ var lastId      = {{ $messages->last()?->id ?? 0 }};
 var isClosed    = {{ $conversation->isClosed() ? 'true' : 'false' }};
 var replyUrl    = '{{ route('admin.chatbots.inbox.reply', [$chatbot, $conversation]) }}';
 var messagesUrl = '{{ route('admin.chatbots.inbox.messages', [$chatbot, $conversation]) }}';
-var takeOverUrl = '{{ route('admin.chatbots.inbox.takeover', [$chatbot, $conversation]) }}';
-var closeUrl    = '{{ route('admin.chatbots.inbox.close', [$chatbot, $conversation]) }}';
+var takeOverUrl  = '{{ route('admin.chatbots.inbox.takeover', [$chatbot, $conversation]) }}';
+var handBackUrl  = '{{ route('admin.chatbots.inbox.handback', [$chatbot, $conversation]) }}';
+var closeUrl     = '{{ route('admin.chatbots.inbox.close', [$chatbot, $conversation]) }}';
 var csrfToken   = document.querySelector('meta[name="csrf-token"]').content;
 
 function appendBubble(msg) {
     var thread = document.getElementById('msg-thread');
+
+    var wrapCls = {
+        user:  'flex justify-start',
+        bot:   'flex justify-end',
+        agent: 'flex justify-end',
+    };
+    var bubbleCls = {
+        user:  'max-w-[70%] bg-gray-100 text-gray-800 rounded-2xl rounded-tl-sm px-4 py-2.5 text-sm shadow-sm',
+        bot:   'max-w-[70%] bg-violet-100 text-violet-900 rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm shadow-sm',
+        agent: 'max-w-[70%] bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm shadow-sm',
+    };
+    var labelCls = {
+        user:  'text-gray-400 text-xs mt-1',
+        bot:   'text-violet-400 text-xs mt-1 text-right',
+        agent: 'text-indigo-200 text-xs mt-1 text-right',
+    };
+    var label = {
+        user:  'Ziyaretçi',
+        bot:   'AI',
+        agent: 'Temsilci',
+    };
+
+    var role   = msg.role in wrapCls ? msg.role : 'bot';
+    var time   = msg.created_at ? new Date(msg.created_at).toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'}) : '';
+
     var wrap   = document.createElement('div');
-    wrap.className = msg.role === 'user' ? 'flex justify-end' : 'flex justify-start';
+    wrap.className = wrapCls[role];
 
     var bubble = document.createElement('div');
-    var cls = {
-        user:  'max-w-lg bg-indigo-600 text-white rounded-2xl rounded-br-sm px-4 py-2.5 text-sm',
-        bot:   'max-w-lg bg-gray-100 text-gray-800 rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm',
-        agent: 'max-w-lg bg-blue-100 text-blue-900 rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm',
-    };
-    bubble.className = cls[msg.role] || cls.bot;
+    bubble.className = bubbleCls[role];
+    bubble.innerHTML  = '<p>' + escHtml(msg.content) + '</p>'
+                      + '<p class="' + labelCls[role] + '">' + label[role] + (time ? ' · ' + time : '') + '</p>';
 
-    var prefix = msg.role === 'agent' ? '<strong>Temsilci:</strong> ' : (msg.role === 'bot' ? '' : '');
-    bubble.innerHTML = prefix + escHtml(msg.content);
     wrap.appendChild(bubble);
     thread.appendChild(wrap);
     thread.scrollTop = thread.scrollHeight;
@@ -175,8 +202,37 @@ function takeOver() {
     .then(function () {
         document.getElementById('conv-status').textContent = 'Temsilci';
         document.getElementById('conv-status').className   = 'text-sm font-medium capitalize text-green-600';
-        var btn = document.querySelector('[onclick="takeOver()"]');
-        if (btn) btn.remove();
+        var btnTake = document.getElementById('btn-takeover');
+        if (btnTake) btnTake.remove();
+        var btns = document.getElementById('action-btns');
+        var hbBtn = document.createElement('button');
+        hbBtn.id = 'btn-handback';
+        hbBtn.setAttribute('onclick', 'handBackToBot()');
+        hbBtn.className = 'text-sm font-medium text-violet-600 hover:text-violet-800 border border-violet-200 px-4 py-2 rounded-lg transition';
+        hbBtn.textContent = 'Yapay Zekaya Devret';
+        btns.insertBefore(hbBtn, btns.firstChild);
+    });
+}
+
+function handBackToBot() {
+    fetch(handBackUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        body: '{}',
+    })
+    .then(function (r) { return r.json(); })
+    .then(function () {
+        document.getElementById('conv-status').textContent = 'Bot';
+        document.getElementById('conv-status').className   = 'text-sm font-medium capitalize text-indigo-600';
+        var btnHb = document.getElementById('btn-handback');
+        if (btnHb) btnHb.remove();
+        var btns = document.getElementById('action-btns');
+        var tkBtn = document.createElement('button');
+        tkBtn.id = 'btn-takeover';
+        tkBtn.setAttribute('onclick', 'takeOver()');
+        tkBtn.className = 'text-sm font-medium text-indigo-600 hover:text-indigo-800 border border-indigo-200 px-4 py-2 rounded-lg transition';
+        tkBtn.textContent = 'Devral';
+        btns.insertBefore(tkBtn, btns.firstChild);
     });
 }
 

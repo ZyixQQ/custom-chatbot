@@ -86,15 +86,15 @@
       .sk-typing-label { font-size: 11px; color: #9ca3af; margin-left: 2px; align-self: center; }
       .sk-waiting span {
         width: 7px; height: 7px; background: #9ca3af; border-radius: 50%;
-        animation: sk-bounce 1.2s infinite;
+        animation: sk-bounce 1.4s ease-in-out infinite;
       }
-      .sk-waiting span:nth-child(2) { animation-delay: .2s; }
-      .sk-waiting span:nth-child(3) { animation-delay: .4s; }
+      .sk-waiting span:nth-child(2) { animation-delay: .18s; }
+      .sk-waiting span:nth-child(3) { animation-delay: .36s; }
       @keyframes sk-bounce {
-        0%, 80%, 100% { transform: scale(0.6); opacity: .5; }
-        40%            { transform: scale(1);   opacity: 1;  }
+        0%, 60%, 100% { transform: translateY(0) scale(0.85); opacity: .55; }
+        30%            { transform: translateY(-5px) scale(1); opacity: 1;   }
       }
-      #sk-footer { border-top: 1px solid #e5e7eb; flex-shrink: 0; }
+      #sk-footer { border-top: 1px solid #e5e7eb; flex-shrink: 0; background: #fff; }
       #sk-handoff-btn {
         display: none; width: 100%; padding: 8px; font-size: 12px;
         background: none; border: none; border-bottom: 1px solid #e5e7eb;
@@ -102,17 +102,21 @@
       }
       #sk-form { display: flex; gap: 8px; padding: 10px 12px; align-items: flex-end; }
       #sk-input {
-        flex: 1; border: 1px solid #e5e7eb; border-radius: 10px;
-        padding: 8px 12px; resize: none; font-size: 14px;
+        flex: 1; border: 1.5px solid #e5e7eb; border-radius: 22px;
+        padding: 9px 14px; resize: none; font-size: 14px;
         font-family: inherit; outline: none; max-height: 100px; overflow-y: auto;
+        line-height: 1.4; transition: border-color .15s;
       }
-      #sk-input:focus { border-color: ${WIDGET_COLOR}; }
+      #sk-input:focus { border-color: ${WIDGET_COLOR}; box-shadow: 0 0 0 3px ${WIDGET_COLOR}22; }
       #sk-send {
         background: ${WIDGET_COLOR}; color: #fff; border: none;
-        border-radius: 10px; padding: 8px 14px; cursor: pointer;
-        font-size: 13px; font-weight: 600; flex-shrink: 0;
+        border-radius: 50%; width: 38px; height: 38px; cursor: pointer;
+        flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+        transition: opacity .15s, transform .1s;
       }
-      #sk-send:disabled { opacity: .5; cursor: not-allowed; }
+      #sk-send:hover { opacity: .88; transform: scale(1.05); }
+      #sk-send:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+      #sk-send svg { width: 17px; height: 17px; fill: #fff; }
       #sk-branding { text-align: center; font-size: 10px; color: #9ca3af; padding: 4px 0 8px; }
       @media (max-width: 480px) {
         #sk-window { width: 100vw; height: 100dvh; bottom: 0; right: 0; left: 0; border-radius: 0; }
@@ -156,7 +160,9 @@
           : ''}
         <form id="sk-form" novalidate>
           <textarea id="sk-input" rows="1" placeholder="Mesajınızı yazın..." aria-label="Mesaj"></textarea>
-          <button id="sk-send" type="submit">Gönder</button>
+          <button id="sk-send" type="submit" aria-label="Gönder">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+          </button>
         </form>
         ${SHOW_POWERED_BY ? '<div id="sk-branding">Powered by <strong>Chatbot</strong></div>' : ''}
       </div>
@@ -258,12 +264,32 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: sessionId, message: msg }),
     })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r.status === 422) {
+          return r.json().then(function (data) {
+            if (data.error && data.error.toLowerCase().includes('closed')) {
+              setLoading(false);
+              localStorage.removeItem(STORAGE_KEY);
+              sessionId = null;
+              lastMessageId = 0;
+              document.getElementById('sk-messages').innerHTML = '';
+              initSession();
+            }
+            throw new Error(data.error || 'error');
+          });
+        }
+        return r.json();
+      })
       .then(function (data) {
         setLoading(false);
 
         if (data.reply) {
           addMessage(data.reply, 'bot');
+        }
+
+        // Polling'in bu yanıtı tekrar göstermemesi için lastMessageId'yi güncelle
+        if (data.last_message_id) {
+          lastMessageId = data.last_message_id;
         }
 
         if (data.handoff_triggered) {
@@ -277,8 +303,9 @@
           startPolling();
         }
       })
-      .catch(function () {
+      .catch(function (err) {
         setLoading(false);
+        if (err && err.message && err.message.toLowerCase().includes('closed')) return;
         addMessage('Bir hata oluştu. Lütfen tekrar deneyin.', 'bot');
       });
   }
@@ -362,6 +389,17 @@
 
   // ─── 7. Helpers ───────────────────────────────────────────────────────────────
 
+  function stripMarkdown(text) {
+    return text
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/\*(.+?)\*/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/^[-*+]\s+/gm, '• ')
+      .replace(/`(.+?)`/g, '$1')
+      .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+      .trim();
+  }
+
   function addMessage(text, role) {
     const messages = document.getElementById('sk-messages');
     const waiting  = messages.querySelector('.sk-waiting');
@@ -373,7 +411,7 @@
     if (role === 'agent') {
       div.innerHTML = '<strong>Temsilci:</strong> ' + escHtml(text);
     } else {
-      div.textContent = text;
+      div.textContent = role === 'bot' ? stripMarkdown(text) : text;
     }
 
     messages.appendChild(div);

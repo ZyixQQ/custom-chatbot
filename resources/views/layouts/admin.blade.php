@@ -38,6 +38,26 @@
                 </svg>
                 Dashboard
             </a>
+            @php
+                $inboxCount = \App\Models\ChatbotConversation::whereIn('chatbot_id',
+                    auth()->user()->chatbots()->pluck('id')
+                )->whereIn('status', ['open', 'agent', 'bot'])->where('unread_agent', '>', 0)->count();
+            @endphp
+            <a href="{{ route('admin.inbox') }}"
+               class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium
+                      {{ request()->routeIs('admin.inbox') ? 'bg-indigo-50 text-indigo-700' : 'text-gray-600 hover:bg-gray-50' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                </svg>
+                Gelen Kutusu
+                @if($inboxCount > 0)
+                    <span class="ml-auto bg-indigo-600 text-white text-xs font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center">
+                        {{ $inboxCount > 99 ? '99+' : $inboxCount }}
+                    </span>
+                @endif
+            </a>
+
             <a href="{{ route('admin.chatbots.index') }}"
                class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium
                       {{ request()->routeIs('admin.chatbots.*') ? 'bg-indigo-50 text-indigo-700' : 'text-gray-600 hover:bg-gray-50' }}">
