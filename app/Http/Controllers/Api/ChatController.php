@@ -11,6 +11,7 @@ use App\Models\ChatbotMessage;
 use App\Services\RagService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ChatController extends Controller
@@ -19,24 +20,23 @@ class ChatController extends Controller
 
     public function init(Request $request, string $api_key): JsonResponse
     {
-        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
-
-        if (! $chatbot) {
-            return response()->json(['error' => 'Not found'], 404);
-        }
+        $chatbot = $this->resolveChatbot($request, $api_key);
+        if ($chatbot instanceof JsonResponse) return $chatbot;
 
         $status = match ($chatbot->mode) {
-            'live'   => 'open',
-            default  => 'bot',
+            'live'  => 'open',
+            default => 'bot',
         };
 
         $conversation = ChatbotConversation::create([
-            'chatbot_id'  => $chatbot->id,
-            'session_id'  => (string) Str::uuid(),
-            'status'      => $status,
-            'visitor_ip'  => $request->ip(),
-            'visitor_ua'  => $request->userAgent(),
+            'chatbot_id' => $chatbot->id,
+            'session_id' => (string) Str::uuid(),
+            'status'     => $status,
+            'visitor_ip' => $request->ip(),
+            'visitor_ua' => $request->userAgent(),
         ]);
+
+        $this->logRequest($request, $chatbot, 'init', $conversation->session_id);
 
         return response()->json([
             'session_id'      => $conversation->session_id,
@@ -56,10 +56,8 @@ class ChatController extends Controller
             'message'    => 'required|string|max:1000',
         ]);
 
-        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
-        if (! $chatbot) {
-            return response()->json(['error' => 'Not found'], 404);
-        }
+        $chatbot = $this->resolveChatbot($request, $api_key);
+        if ($chatbot instanceof JsonResponse) return $chatbot;
 
         $conversation = ChatbotConversation::where('session_id', $request->session_id)->first();
         if (! $conversation) {
@@ -71,6 +69,8 @@ class ChatController extends Controller
         }
 
         $userMessage = strip_tags($request->message);
+
+        $this->logRequest($request, $chatbot, 'message', $request->session_id, strlen($userMessage));
 
         ChatbotMessage::create([
             'conversation_id' => $conversation->id,
@@ -97,10 +97,8 @@ class ChatController extends Controller
             'after'      => 'nullable|integer',
         ]);
 
-        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
-        if (! $chatbot) {
-            return response()->json(['error' => 'Not found'], 404);
-        }
+        $chatbot = $this->resolveChatbot($request, $api_key);
+        if ($chatbot instanceof JsonResponse) return $chatbot;
 
         $conversation = ChatbotConversation::where('session_id', $request->session_id)->first();
         if (! $conversation) {
@@ -133,14 +131,10 @@ class ChatController extends Controller
 
     public function requestHandoff(Request $request, string $api_key): JsonResponse
     {
-        $request->validate([
-            'session_id' => 'required|string',
-        ]);
+        $request->validate(['session_id' => 'required|string']);
 
-        $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
-        if (! $chatbot) {
-            return response()->json(['error' => 'Not found'], 404);
-        }
+        $chatbot = $this->resolveChatbot($request, $api_key);
+        if ($chatbot instanceof JsonResponse) return $chatbot;
 
         $conversation = ChatbotConversation::where('session_id', $request->session_id)->first();
         if (! $conversation) {
@@ -162,6 +156,8 @@ class ChatController extends Controller
         ]);
     }
 
+    // ─── Mod handlers ────────────────────────────────────────────────────────
+
     private function handleLiveMode(ChatbotConversation $conversation): JsonResponse
     {
         return response()->json([
@@ -173,10 +169,8 @@ class ChatController extends Controller
 
     private function handleAiMode(Chatbot $chatbot, ChatbotConversation $conversation, string $userMessage): JsonResponse
     {
-        $reply = $this->aiReply($chatbot, $conversation, $userMessage);
-
         return response()->json([
-            'reply'      => $reply,
+            'reply'      => $this->aiReply($chatbot, $conversation, $userMessage),
             'waiting'    => false,
             'session_id' => $conversation->session_id,
         ]);
@@ -184,36 +178,23 @@ class ChatController extends Controller
 
     private function handleHybridMode(Request $request, Chatbot $chatbot, ChatbotConversation $conversation, string $userMessage): JsonResponse
     {
-        // Agent devraldı
         if ($conversation->isHandledByAgent()) {
-            return response()->json([
-                'reply'      => null,
-                'waiting'    => true,
-                'session_id' => $conversation->session_id,
-            ]);
+            return response()->json(['reply' => null, 'waiting' => true, 'session_id' => $conversation->session_id]);
         }
 
-        // Agent bekleniyor ama henüz atanmadı
-        if ($conversation->status === 'open') {
-            $reply = $this->aiReply($chatbot, $conversation, $userMessage);
-            return response()->json([
-                'reply'      => $reply,
-                'waiting'    => false,
-                'session_id' => $conversation->session_id,
-            ]);
-        }
-
-        // Bot aktif — AI cevap ver, handoff trigger kontrol et
         $reply = $this->aiReply($chatbot, $conversation, $userMessage);
 
-        $phrases  = $chatbot->handoff_trigger_phrases ?? [];
+        if ($conversation->status === 'open') {
+            return response()->json(['reply' => $reply, 'waiting' => false, 'session_id' => $conversation->session_id]);
+        }
+
+        $phrases   = $chatbot->handoff_trigger_phrases ?? [];
         $triggered = ! empty($phrases) && collect($phrases)->contains(
             fn ($phrase) => str_contains(mb_strtolower($userMessage), mb_strtolower($phrase))
         );
 
         if ($triggered) {
             $conversation->update(['status' => 'open']);
-
             return response()->json([
                 'reply'             => $reply,
                 'handoff_triggered' => true,
@@ -222,12 +203,10 @@ class ChatController extends Controller
             ]);
         }
 
-        return response()->json([
-            'reply'      => $reply,
-            'waiting'    => false,
-            'session_id' => $conversation->session_id,
-        ]);
+        return response()->json(['reply' => $reply, 'waiting' => false, 'session_id' => $conversation->session_id]);
     }
+
+    // ─── AI reply ────────────────────────────────────────────────────────────
 
     private function aiReply(Chatbot $chatbot, ChatbotConversation $conversation, string $userMessage): string
     {
@@ -250,8 +229,7 @@ class ChatController extends Controller
             ])
             ->all();
 
-        $chatProvider = app(ChatProviderContract::class);
-        $reply        = $chatProvider->complete($systemPrompt, $history, config('chatbot.max_tokens'));
+        $reply = app(ChatProviderContract::class)->complete($systemPrompt, $history, config('chatbot.max_tokens'));
 
         ChatbotMessage::create([
             'conversation_id' => $conversation->id,
@@ -268,5 +246,38 @@ class ChatController extends Controller
         );
 
         return $reply;
+    }
+
+    // ─── Helpers ─────────────────────────────────────────────────────────────
+
+    private function resolveChatbot(Request $request, string $api_key): Chatbot|JsonResponse
+    {
+        $chatbot = $request->attributes->get('chatbot');
+
+        if (! $chatbot) {
+            $chatbot = Chatbot::where('api_key', $api_key)->where('is_active', true)->first();
+        }
+
+        if (! $chatbot) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
+
+        return $chatbot;
+    }
+
+    private function logRequest(Request $request, Chatbot $chatbot, string $action, string $sessionId, int $messageLength = 0): void
+    {
+        if (! config('chatbot.log_chat_requests', true)) {
+            return;
+        }
+
+        Log::channel('chat')->info('Chat request', [
+            'action'         => $action,
+            'api_key'        => substr($chatbot->api_key, 0, 8) . '…',
+            'chatbot'        => $chatbot->name,
+            'session_id'     => substr($sessionId, 0, 8) . '…',
+            'ip'             => $request->ip(),
+            'message_length' => $messageLength,
+        ]);
     }
 }

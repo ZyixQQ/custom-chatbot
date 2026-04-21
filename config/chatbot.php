@@ -9,4 +9,5 @@ return [
     'widget_version'          => '1.0.0',
     'rate_limit_per_minute'   => env('CHATBOT_RATE_LIMIT_PER_MINUTE', 30),
     'max_message_length'      => env('CHATBOT_MAX_MESSAGE_LENGTH', 1000),
+    'log_chat_requests'       => env('LOG_CHAT_REQUESTS', true),
 ];
