@@ -13,6 +13,7 @@ class ChatbotMessage extends Model
         'role',
         'content',
         'is_read_by_agent',
+        'wa_message_id',
     ];
 
     protected $casts = [

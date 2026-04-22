@@ -31,6 +31,10 @@ class Chatbot extends Model
         'avatar_url',
         'show_powered_by',
         'language',
+        'wa_phone_number_id',
+        'wa_access_token',
+        'wa_verify_token',
+        'tg_bot_token',
     ];
 
     protected $casts = [

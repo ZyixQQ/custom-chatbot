@@ -3,8 +3,16 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\WidgetController;
+use App\Http\Controllers\Webhook\WhatsappController;
+use App\Http\Controllers\Webhook\TelegramController;
 use App\Http\Middleware\ChatbotCors;
 use App\Http\Middleware\ValidateChatbotApiKey;
+
+// ─── Webhook adaptörleri (CSRF muaf, Meta/Telegram imzası yeterli) ──────────
+Route::post('/webhook/whatsapp/{chatbot_id}',    [WhatsappController::class, 'handle']);
+Route::get('/webhook/whatsapp/{chatbot_id}',     [WhatsappController::class, 'verify']);
+Route::post('/webhook/telegram/{chatbot_id}',    [TelegramController::class, 'handle']);
+
 
 Route::middleware(ChatbotCors::class)->group(function () {
 

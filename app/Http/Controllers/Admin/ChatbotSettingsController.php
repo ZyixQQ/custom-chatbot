@@ -37,6 +37,10 @@ class ChatbotSettingsController extends Controller
             'is_active'               => 'nullable|boolean',
             'avatar_url'              => 'nullable|url|max:500',
             'show_powered_by'         => 'nullable|boolean',
+            'wa_phone_number_id'      => 'nullable|string|max:50',
+            'wa_access_token'         => 'nullable|string|max:1000',
+            'wa_verify_token'         => 'nullable|string|max:100',
+            'tg_bot_token'            => 'nullable|string|max:200',
         ]);
 
         $data['allowed_domains']         = $this->parseLines($request->input('allowed_domains'));

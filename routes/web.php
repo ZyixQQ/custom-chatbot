@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\ChatbotSettingsController;
 use App\Http\Controllers\Admin\AnalyticsController;
 use App\Http\Controllers\Admin\GlobalInboxController;
 use App\Http\Controllers\Admin\SuperAdminController;
+use App\Http\Controllers\Webhook\TelegramController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -52,6 +53,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified'])->group(
 
         Route::get('analytics', [AnalyticsController::class, 'index'])->name('analytics');
         Route::get('test',      [ChatbotController::class, 'test'])->name('test');
+        Route::post('telegram/register', [TelegramController::class, 'register'])->name('telegram.register');
 
     });
 

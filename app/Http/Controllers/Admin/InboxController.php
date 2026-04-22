@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Chatbot;
+use App\Models\ChatbotAnalytic;
 use App\Models\ChatbotConversation;
 use App\Models\ChatbotMessage;
+use App\Services\ChannelSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +15,7 @@ use Illuminate\View\View;
 
 class InboxController extends Controller
 {
+    public function __construct(private ChannelSender $sender) {}
     public function index(Chatbot $chatbot): View
     {
         $this->authorize('view', $chatbot);
@@ -79,6 +82,14 @@ class InboxController extends Controller
             'last_message_at' => now(),
             'handled_by'      => auth()->user()->name,
         ]);
+
+        $analytic = ChatbotAnalytic::firstOrCreate(
+            ['chatbot_id' => $chatbot->id, 'date' => today()]
+        );
+        $analytic->increment('agent_handled');
+
+        // WhatsApp / Telegram konuşmasıysa cevabı o kanala da ilet
+        $this->sender->send($conversation, $chatbot, $request->message);
 
         return response()->json([
             'success' => true,
