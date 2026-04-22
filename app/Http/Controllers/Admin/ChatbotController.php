@@ -13,19 +13,19 @@ class ChatbotController extends Controller
 {
     public function index(): View
     {
-        $user     = auth()->user();
-        $chatbots = $user->chatbots()->withCount('conversations')->latest()->get();
-        $limits   = PlanService::limits($user);
+        $user      = auth()->user();
+        $chatbots  = $user->chatbots()->withCount('conversations')->latest()->get();
         $canCreate = PlanService::canCreateBot($user);
+        $maxBots   = $user->max_bots ?? 1;
 
-        return view('admin.chatbots.index', compact('chatbots', 'limits', 'canCreate'));
+        return view('admin.chatbots.index', compact('chatbots', 'canCreate', 'maxBots'));
     }
 
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
         if (! PlanService::canCreateBot(auth()->user())) {
             return redirect()->route('admin.chatbots.index')
-                ->with('error', 'Plan limitinize ulaştınız. Daha fazla bot oluşturmak için planınızı yükseltin.');
+                ->with('error', 'Bot limitinize ulaştınız.');
         }
         return view('admin.chatbots.create');
     }

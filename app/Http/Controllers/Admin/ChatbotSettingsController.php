@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Chatbot;
+use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,8 +16,9 @@ class ChatbotSettingsController extends Controller
     public function edit(Chatbot $chatbot): View
     {
         $this->authorize('update', $chatbot);
+        $allowedChannels = PlanService::allowedChannels(auth()->user());
 
-        return view('admin.settings.edit', compact('chatbot'));
+        return view('admin.settings.edit', compact('chatbot', 'allowedChannels'));
     }
 
     public function update(Request $request, Chatbot $chatbot): RedirectResponse
@@ -47,6 +49,17 @@ class ChatbotSettingsController extends Controller
         $data['handoff_trigger_phrases'] = $this->parseLines($request->input('handoff_trigger_phrases'));
         $data['is_active']               = $request->boolean('is_active', true);
         $data['show_powered_by']         = $request->boolean('show_powered_by', true);
+
+        // Plan kontrolü — yetkisiz kanallar temizlenir
+        $user = auth()->user();
+        if (! PlanService::canUseChannel($user, 'whatsapp')) {
+            $data['wa_phone_number_id'] = null;
+            $data['wa_access_token']    = null;
+            $data['wa_verify_token']    = null;
+        }
+        if (! PlanService::canUseChannel($user, 'telegram')) {
+            $data['tg_bot_token'] = null;
+        }
 
         $chatbot->update($data);
 

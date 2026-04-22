@@ -6,22 +6,28 @@ use App\Models\User;
 
 class PlanService
 {
-    public static function limits(User $user): array
-    {
-        return config('chatbot.plans.' . $user->plan, config('chatbot.plans.free'));
-    }
-
     public static function canCreateBot(User $user): bool
     {
-        $limit = static::limits($user)['bots'];
-        if ($limit === -1) return true;
-        return $user->chatbots()->count() < $limit;
+        $max = (int) ($user->max_bots ?? 1);
+        if ($max === 0) return false;
+        return $user->chatbots()->count() < $max;
     }
 
     public static function canAddSource(User $user, $chatbot): bool
     {
-        $limit = static::limits($user)['sources'];
-        if ($limit === -1) return true;
-        return $chatbot->sources()->count() < $limit;
+        // Kaynak limiti şimdilik sınırsız — ileriye dönük buraya eklenebilir
+        return true;
+    }
+
+    public static function canUseChannel(User $user, string $channel): bool
+    {
+        if ($channel === 'widget') return true; // widget her zaman açık
+        $allowed = $user->allowed_channels ?? ['widget'];
+        return in_array($channel, $allowed);
+    }
+
+    public static function allowedChannels(User $user): array
+    {
+        return $user->allowed_channels ?? ['widget'];
     }
 }

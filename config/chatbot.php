@@ -2,10 +2,34 @@
 
 return [
     'plans' => [
-        'free'       => ['bots' => 1,  'sources' => 3,  'messages_per_month' => 100],
-        'starter'    => ['bots' => 3,  'sources' => 10, 'messages_per_month' => 1000],
-        'pro'        => ['bots' => 10, 'sources' => 50, 'messages_per_month' => 10000],
-        'enterprise' => ['bots' => -1, 'sources' => -1, 'messages_per_month' => -1],
+        'free'       => [
+            'label'              => 'Ücretsiz',
+            'bots'               => 1,
+            'sources'            => 3,
+            'messages_per_month' => 100,
+            'channels'           => ['widget'],
+        ],
+        'starter'    => [
+            'label'              => 'Starter',
+            'bots'               => 3,
+            'sources'            => 10,
+            'messages_per_month' => 1000,
+            'channels'           => ['widget', 'telegram'],
+        ],
+        'pro'        => [
+            'label'              => 'Pro',
+            'bots'               => 10,
+            'sources'            => 50,
+            'messages_per_month' => 10000,
+            'channels'           => ['widget', 'telegram', 'whatsapp'],
+        ],
+        'enterprise' => [
+            'label'              => 'Enterprise',
+            'bots'               => -1,
+            'sources'            => -1,
+            'messages_per_month' => -1,
+            'channels'           => ['widget', 'telegram', 'whatsapp'],
+        ],
     ],
 
     'chunk_size'         => env('CHATBOT_CHUNK_SIZE', 500),

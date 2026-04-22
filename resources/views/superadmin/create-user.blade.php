@@ -41,12 +41,35 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Plan</label>
-                <select name="plan" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-                    @foreach(['free','starter','pro','enterprise'] as $p)
-                        <option value="{{ $p }}" {{ old('plan', 'starter') === $p ? 'selected' : '' }}>{{ ucfirst($p) }}</option>
-                    @endforeach
-                </select>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Maksimum Bot Sayısı</label>
+                <input type="number" name="max_bots" value="{{ old('max_bots', 1) }}" min="1" max="999" required
+                       class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+                <p class="mt-1 text-xs text-gray-400">Müşteri kaç bot oluşturabilsin?</p>
+                @error('max_bots') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">İzinli Kanallar</label>
+                <div class="space-y-2">
+                    <label class="flex items-center gap-2 text-sm text-gray-500 cursor-not-allowed">
+                        <input type="checkbox" checked disabled class="rounded text-indigo-500">
+                        Web Widget <span class="text-xs text-gray-400">(her zaman dahil)</span>
+                    </label>
+                    <input type="hidden" name="allowed_channels[]" value="widget">
+                    <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" name="allowed_channels[]" value="telegram"
+                               {{ old('allowed_channels') && in_array('telegram', old('allowed_channels')) ? 'checked' : '' }}
+                               class="rounded text-blue-500">
+                        Telegram Bot
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" name="allowed_channels[]" value="whatsapp"
+                               {{ old('allowed_channels') && in_array('whatsapp', old('allowed_channels')) ? 'checked' : '' }}
+                               class="rounded text-green-500">
+                        WhatsApp Business
+                    </label>
+                </div>
+                @error('allowed_channels') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
             </div>
 
             <div class="pt-2">

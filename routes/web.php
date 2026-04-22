@@ -65,8 +65,11 @@ Route::prefix('superadmin')->name('superadmin.')->middleware(['auth', 'verified'
     Route::get('/users',                  [SuperAdminController::class, 'users'])->name('users');
     Route::get('/users/create',           [SuperAdminController::class, 'createUser'])->name('users.create');
     Route::post('/users',                 [SuperAdminController::class, 'storeUser'])->name('users.store');
+    Route::get('/users/{user}/edit',      [SuperAdminController::class, 'editUser'])->name('users.edit');
+    Route::put('/users/{user}',           [SuperAdminController::class, 'updateUser'])->name('users.update');
     Route::post('/users/{user}/suspend',  [SuperAdminController::class, 'suspend'])->name('users.suspend');
     Route::post('/users/{user}/plan',     [SuperAdminController::class, 'setPlan'])->name('users.plan');
+    Route::post('/users/{user}/limits',   [SuperAdminController::class, 'setLimits'])->name('users.limits');
 });
 
 // Ajans durumu toggle

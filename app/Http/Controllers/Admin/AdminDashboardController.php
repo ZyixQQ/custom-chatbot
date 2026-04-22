@@ -38,7 +38,7 @@ class AdminDashboardController extends Controller
         })->values()->all();
 
         $user      = auth()->user();
-        $planLimits = PlanService::limits($user);
+        $planLimits = ['bots' => $user->max_bots ?? 1];
 
         return view('admin.dashboard', compact(
             'totalChatbots',

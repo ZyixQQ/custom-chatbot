@@ -43,7 +43,7 @@ class WhatsappController extends Controller
     {
         $chatbot = Chatbot::find($chatbot_id);
         if (! $chatbot || ! $chatbot->wa_phone_number_id || ! $chatbot->wa_access_token) {
-            return response('', 200); // Meta her zaman 200 bekler
+            return response('', 200);
         }
 
         $entry = $request->input('entry.0.changes.0.value');

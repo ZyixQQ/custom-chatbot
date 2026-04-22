@@ -28,6 +28,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'is_admin',
         'plan',
         'is_suspended',
+        'max_bots',
+        'allowed_channels',
     ];
 
     /**
@@ -55,6 +57,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'notify_new_message'       => 'boolean',
             'is_admin'                 => 'boolean',
             'is_suspended'             => 'boolean',
+            'allowed_channels'         => 'array',
         ];
     }
 
