@@ -1,304 +1,281 @@
-# Chatbot — Multi-Tenant AI Asistan
+# Chatbot Platform
 
-Embed edilebilir, çok kiracılı chatbot platformu. Her chatbot bağımsız API key ile izole çalışır; AI, Live ve Hybrid olmak üzere üç mod destekler.
-
----
-
-## İçindekiler
-
-- [Özellikler](#özellikler)
-- [Mimari](#mimari)
-- [Kurulum](#kurulum)
-- [Yapılandırma](#yapılandırma)
-- [Widget Entegrasyonu](#widget-entegrasyonu)
-- [API Referansı](#api-referansı)
-- [Admin Panel](#admin-panel)
-- [Test](#test)
-- [Production Deployment](#production-deployment)
+A self-hosted, multi-tenant chatbot platform with an embeddable web widget, live agent inbox, and multi-channel support (Web, Telegram, WhatsApp). Each customer account is fully isolated — bots, conversations, and data never cross tenant boundaries.
 
 ---
 
-## Özellikler
+## Features
 
-### Chatbot Modları
-| Mod | Davranış |
-|-----|----------|
-| **AI** | Her mesaja yapay zeka yanıtlar, insan müdahalesi olmaz |
-| **Live** | Tüm mesajlar doğrudan insan temsilciye iletilir |
-| **Hybrid** | AI yanıtlar; tetikleyici kelime yazılınca temsilciye aktarır |
+### Three Operating Modes
+| Mode | Behavior |
+|------|----------|
+| **AI** | Every message is answered by the AI model automatically |
+| **Live** | All messages go directly to a human agent via the inbox |
+| **Hybrid** | AI answers by default; a trigger phrase or agent action switches to live support |
 
-### AI Provider Mimarisi
-- **Chat:** Claude (Anthropic) veya OpenAI — `.env`'de tek satır değiştirince geçiş
-- **Embedding:** OpenAI, Voyage AI veya Keyword (API key olmadan çalışan fallback)
-- Tüm providerlar `ChatProviderContract` / `EmbeddingProviderContract` arayüzünü uygular
+### AI Provider Architecture
+- **Chat:** Claude (Anthropic) or OpenAI — swap with a single `.env` line, no code changes
+- **Embedding:** OpenAI, Voyage AI, or built-in keyword fallback (no API key required)
+- All providers implement `ChatProviderContract` / `EmbeddingProviderContract`
 
-### RAG (Retrieval Augmented Generation)
-- **Kaynak türleri:** URL (web sayfası), PDF, düz metin
-- URL kaynaklarında HTML → metin dönüşümü (html2text)
-- PDF parsing (smalot/pdfparser)
-- Kelime bazlı chunking, overlap desteği (`chunk_size`, `overlap` config ile ayarlanır)
-- Cosine similarity ile semantik arama; API key yoksa otomatik keyword fallback
-- Kaynak işleme background job ile çalışır (Redis queue, `sources` kuyruğu)
-- Job retry backoff: 30s → 120s → 300s
+### RAG (Retrieval-Augmented Generation)
+- **Source types:** URL (web page), PDF, plain text
+- URL sources are fetched and converted from HTML to plain text
+- PDF parsing via `smalot/pdfparser`
+- Word-based chunking with configurable size and overlap
+- Cosine similarity search; automatic keyword fallback when no embedding API is configured
+- Background processing via Redis queue with exponential backoff (30 s → 120 s → 300 s)
 
-### Multi-Tenant İzolasyon
-- Her tablo `chatbot_id` foreign key taşır
-- API erişimi benzersiz UUID `api_key` ile yapılır
-- `allowed_domains` JSON alanı ile domain allowlist — izin verilmeyen Origin → 403
+### Multi-Channel Support
+- **Web Widget** — embeddable with a single `<script>` tag
+- **Telegram** — webhook-based; setup takes ~10 minutes
+- **WhatsApp Business** — Meta webhook integration
+- Agent inbox replies are automatically routed back to the originating channel
 
-### Güvenlik
-- `<script>` ve `<style>` tag içeriği + tüm HTML tamamen temizlenir
-- Rate limiting: chat-api 30 req/min, polling 20 req/min
-- CORS middleware: OPTIONS preflight otomatik yanıtlanır
-- ULID primary key (tahmin edilemez, sıralı)
-- SoftDelete — chatbot silinince verisi korunur
-
-### Vanilla JS Widget
-- Sıfır bağımlılık, ~450 satır IIFE
-- Placeholder injection ile her chatbot kendi rengini/başlığını/pozisyonunu alır
-- XSS koruması (`escHtml` fonksiyonu)
-- 3 saniyelik polling ile canlı mesaj güncellemesi
-- Okunmamış mesaj sayacı
+### Security
+- All HTML stripped from incoming messages (XSS prevention)
+- Rate limiting: 30 req/min for chat, 20 req/min for polling
+- CORS with `allowed_domains` per-bot allowlist — unauthorized origins → 403
+- ULID primary keys (unguessable, time-sortable)
+- SoftDelete — data is retained when a bot is deleted
 
 ### Admin Panel
-- Tailwind CSS CDN + Chart.js CDN (build adımı yok)
-- Dashboard: toplam bot / konuşma / mesaj / aktif oturum istatistikleri + 7 günlük grafik
-- Chatbot CRUD: mod seçici, renk/pozisyon/başlık widget ayarları
-- Kaynak yönetimi: URL/PDF/metin ekleme, manuel yeniden işleme
-- Konuşma geçmişi: filtreleme, sayfalama
-- Inbox (Live/Hybrid): AJAX mesajlaşma, Devral / Kapat aksiyonları
-- Analitik: 30 günlük çift çizgi grafik + günlük tablo
-- Ayarlar: API key göster/gizle + tek tıkla yenile, embed kod kopyalama
+- Dashboard with 7-day conversation chart
+- Bot CRUD with mode selector, widget appearance settings
+- Knowledge source management (add URL / PDF / text, manual re-sync)
+- Conversation history with filters and pagination
+- Live agent inbox: AJAX messaging, Take Over / Close actions, auto-refresh
+- Per-bot analytics: 30-day chart + daily breakdown table
+- Bot settings: API key rotation, embed code copy, channel configuration
 
-### Loglama & Analitik
-- Chat istekleri `logs/chat.log` kanalına yazılır (IP maskeleme, daily, 30 gün)
-- `chatbot:aggregate-analytics` komutu gece 00:30'da çalışır
-- `chatbot_analytics` tablosu: mesaj sayısı, konuşma sayısı, handoff sayısı (chatbot_id + date unique)
+### Super Admin Panel
+- Manage all customer accounts from a single interface
+- Set per-user bot limits (`max_bots`) and allowed channels
+- Suspend / unsuspend accounts
+- View and delete any user's bots
 
 ---
 
-## Mimari
+## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  Vanilla JS Widget (public/widget/chatbot.js)        │
+│  Vanilla JS Widget  (public/widget/chatbot.js)       │
 │  <script src="/api/chatbot/{key}/widget"></script>   │
 └────────────────────┬────────────────────────────────┘
                      │ HTTP
 ┌────────────────────▼────────────────────────────────┐
-│  API Layer (routes/api.php)                          │
+│  API Layer  (routes/api.php)                         │
 │  ChatbotCors → ValidateChatbotApiKey → throttle      │
 │  ChatController  │  WidgetController                 │
+│                                                      │
+│  Webhook Layer                                       │
+│  WhatsappController  │  TelegramController           │
 └────────────────────┬────────────────────────────────┘
                      │
 ┌────────────────────▼────────────────────────────────┐
-│  RagService                                          │
-│  findRelevantChunks() → cosineSimilarity / keyword   │
-│  processSource() → chunkText() → embedChunk()        │
-└────────────────────┬────────────────────────────────┘
-                     │
-        ┌────────────┴────────────┐
-        ▼                         ▼
-┌───────────────┐        ┌────────────────────┐
-│ ChatProvider  │        │ EmbeddingProvider  │
-│ ClaudeChat    │        │ OpenAiEmbedding    │
-│ OpenAiChat    │        │ VoyageEmbedding    │
-└───────────────┘        │ KeywordEmbedding   │
-                         └────────────────────┘
+│  ChatEngine   (app/Services/ChatEngine.php)          │
+│  reply() → [$text, $msgId]                           │
+│  findOrCreateConversation()                          │
+│  RAG context + history + AI call + analytics         │
+└────────┬───────────────────────┬────────────────────┘
+         │                       │
+┌────────▼──────┐     ┌──────────▼──────────┐
+│ ChatProvider  │     │  EmbeddingProvider   │
+│ ClaudeChat    │     │  OpenAiEmbedding     │
+│ OpenAiChat    │     │  VoyageEmbedding     │
+└───────────────┘     │  KeywordEmbedding    │
+                      └─────────────────────┘
 
 ┌─────────────────────────────────────────────────────┐
-│  Queue (Redis — sources kuyruğu)                     │
+│  ChannelSender  (app/Services/ChannelSender.php)     │
+│  send() → routes reply to WhatsApp / Telegram / noop │
+└─────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────┐
+│  Queue  (Redis — "sources" queue)                    │
 │  ProcessChatbotSource Job                            │
-│  tries=3, backoff=[30,120,300]                       │
+│  tries=3, backoff=[30, 120, 300]                     │
 └─────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Kurulum
+## Requirements
 
-### Gereksinimler
-- Docker & Docker Compose
+- Docker & Docker Compose (development)
+- PHP 8.3, MySQL 8, Redis (production)
 
-### Adımlar
+---
+
+## Quick Start
 
 ```bash
-# 1. Ortam dosyasını oluştur
+# 1. Copy environment file
 cp .env.example .env
 
-# 2. Container'ları başlat
+# 2. Start containers
 make up
 
-# 3. Bağımlılıkları kur ve uygulama anahtarı oluştur
+# 3. Install dependencies and generate app key
 make bash
 composer install
 php artisan key:generate
 exit
 
-# 4. Migration'ları çalıştır
+# 4. Run migrations
 make migrate
 ```
 
-Uygulama: http://localhost:8080  
-Admin Panel: http://localhost:8080/admin
+Application: [http://localhost:8080](http://localhost:8080)  
+Admin panel: [http://localhost:8080/admin](http://localhost:8080/admin)
 
-### Make Komutları
+### Make Commands
 
-| Komut | Açıklama |
-|-------|----------|
-| `make up` | Tüm container'ları başlat |
-| `make down` | Container'ları durdur |
-| `make bash` | App container'a bağlan |
-| `make migrate` | Migration'ları çalıştır |
-| `make fresh` | DB'yi sıfırla |
-| `make queue` | Queue worker loglarını izle |
-| `make logs` | Uygulama loglarını izle |
+| Command | Description |
+|---------|-------------|
+| `make up` | Start all containers |
+| `make down` | Stop containers |
+| `make bash` | Open shell in app container |
+| `make migrate` | Run database migrations |
+| `make fresh` | Reset and re-seed the database |
+| `make queue` | Tail queue worker logs |
+| `make logs` | Tail application logs |
 
 ---
 
-## Yapılandırma
+## Configuration
 
-### AI Provider
-
-`.env` dosyasında:
+### AI Provider (`.env`)
 
 ```env
 # Chat provider: claude | openai
 AI_CHAT_PROVIDER=claude
 ANTHROPIC_API_KEY=sk-ant-...
 
-# Embedding provider: openai | voyage | none (keyword fallback)
+# Embedding provider: openai | voyage | none (keyword fallback, no API key needed)
 AI_EMBEDDING_PROVIDER=none
 OPENAI_API_KEY=sk-...
 VOYAGE_API_KEY=pa-...
 ```
 
-### Chatbot Ayarları (`config/chatbot.php`)
+### Chatbot Defaults (`config/chatbot.php`)
 
 ```php
-'chunk_size'         => 500,   // chunk başına maksimum kelime
-'overlap'            => 50,    // chunk'lar arası örtüşme (kelime)
-'max_context_chunks' => 5,     // RAG'dan alınacak chunk sayısı
-'max_tokens'         => 1024,  // AI yanıt token limiti
-'rate_limit'         => 30,    // chat-api istek/dakika
-'log_chat_requests'  => true,  // chat loglaması
+'chunk_size'         => 500,   // max words per RAG chunk
+'overlap'            => 50,    // word overlap between chunks
+'max_context_chunks' => 5,     // chunks injected into the system prompt
+'max_tokens'         => 1024,  // AI response token limit
+'rate_limit'         => 30,    // chat API requests per minute
 ```
 
 ---
 
-## Widget Entegrasyonu
+## Widget Integration
 
-Admin Paneli → Chatbot → Ayarlar sayfasından embed kodu kopyalanır:
+Copy the embed code from **Admin → Chatbot → Settings**:
 
 ```html
-<script src="https://siteniz.com/api/chatbot/{API_KEY}/widget" async></script>
+<script src="https://your-domain.com/api/chatbot/{API_KEY}/widget" async></script>
 ```
 
-Widget otomatik olarak chatbot rengini, başlığını ve konumunu çeker. Ek yapılandırma gerekmez.
+The widget fetches its own color, title, position, and mode from the server — no additional configuration required on the page.
 
 ---
 
-## API Referansı
+## Channels
 
-Tüm endpoint'ler `Authorization` header gerektirmez; `api_key` URL parametresidir.
+### Telegram
 
-### POST `/api/chat/{api_key}/init`
-Yeni oturum başlatır.
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy the token
+2. Paste the token in **Admin → Chatbot → Settings → Channels**
+3. Click **Register Webhook** (one-time step)
+4. Message your bot on Telegram — it responds immediately
 
-**Response:**
+Telegram setup takes about 10 minutes and is free.
+
+### WhatsApp Business
+
+1. Create a Meta Developer app with the WhatsApp product
+2. Set the webhook URL to `https://your-domain.com/api/webhook/whatsapp/{CHATBOT_ID}`
+3. Enter your Phone Number ID, Access Token, and Verify Token in bot settings
+4. Subscribe to the `messages` webhook field
+
+WhatsApp requires Meta business verification (1–7 days) and applies Meta's messaging fees for business-initiated conversations.
+
+---
+
+## API Reference
+
+All endpoints use `api_key` in the URL path. No `Authorization` header is required.
+
+### `POST /api/chat/{api_key}/init`
+Start a new session. Returns session ID, widget configuration, and operating mode.
+
 ```json
 {
   "session_id": "uuid",
-  "welcome_message": "Merhaba!",
-  "widget_color": "#3B82F6",
-  "widget_title": "Asistan",
+  "welcome_message": "Hello! How can I help you?",
+  "widget_color": "#6366f1",
+  "widget_title": "Assistant",
   "widget_position": "bottom-right",
-  "mode": "ai",
-  "waiting_message": "Bir temsilci yakında yanıt verecek..."
+  "mode": "ai"
 }
 ```
 
-### POST `/api/chat/{api_key}`
-Mesaj gönderir.
+### `POST /api/chat/{api_key}`
+Send a message.
 
-**Request:**
-```json
-{ "session_id": "uuid", "message": "Merhaba" }
-```
+**Request:** `{ "session_id": "uuid", "message": "Hello" }`
 
-**Response (AI modu):**
-```json
-{ "reply": "Size nasıl yardımcı olabilirim?", "waiting": false, "session_id": "uuid" }
-```
+**Response (AI mode):** `{ "reply": "How can I help?", "waiting": false }`
 
-**Response (Live / Hybrid handoff):**
-```json
-{ "reply": null, "waiting": true, "handoff_triggered": true, "session_id": "uuid" }
-```
+**Response (Live / Hybrid handoff):** `{ "reply": null, "waiting": true }`
 
-### GET `/api/chat/{api_key}/poll?session_id=&after=`
-Yeni mesajları çeker (widget 3 sn'de bir polling yapar).
+### `GET /api/chat/{api_key}/poll?session_id=&after=`
+Poll for new messages. The widget calls this every 3 seconds.
 
-### POST `/api/chat/{api_key}/handoff`
-Manuel temsilci talebi başlatır (Hybrid mod).
+### `POST /api/chat/{api_key}/handoff`
+Request a live agent (Hybrid mode).
 
-### GET `/api/chatbot/{api_key}/widget`
-Widget JS dosyasını placeholder injection ile serve eder.
+### `GET /api/chatbot/{api_key}/widget`
+Serve the widget JS with chatbot-specific values injected.
 
 ---
 
-## Admin Panel
+## Admin Panel Routes
 
-| Sayfa | URL |
-|-------|-----|
+| Page | URL |
+|------|-----|
 | Dashboard | `/admin` |
-| Chatbot Listesi | `/admin/chatbots` |
-| Yeni Chatbot | `/admin/chatbots/create` |
-| Kaynaklar | `/admin/chatbots/{id}/sources` |
-| Konuşma Geçmişi | `/admin/chatbots/{id}/conversations` |
-| Inbox (Live/Hybrid) | `/admin/chatbots/{id}/inbox` |
-| Analitik | `/admin/chatbots/{id}/analytics` |
-| Ayarlar | `/admin/chatbots/{id}/settings` |
+| Bot list | `/admin/chatbots` |
+| Create bot | `/admin/chatbots/create` |
+| Knowledge sources | `/admin/chatbots/{id}/sources` |
+| Conversation history | `/admin/chatbots/{id}/conversations` |
+| Live inbox | `/admin/chatbots/{id}/inbox` |
+| Analytics | `/admin/chatbots/{id}/analytics` |
+| Settings | `/admin/chatbots/{id}/settings` |
+| Super admin | `/superadmin` |
 
 ---
 
-## Test
+## Testing
 
 ```bash
-# Otomatik testleri çalıştır (Docker içinde)
 docker compose exec app php artisan test
 ```
 
-**Test kapsamı:**
-
-| Test | Açıklama |
-|------|----------|
-| `ChatApiTest` | init, AI yanıtı, live bekleme, geçersiz key 404, pasif bot 404, kapalı konuşma 422, polling, hybrid handoff, rate limit 429, XSS temizleme |
-| `RagServiceTest` | chunkText bölme, overlap paylaşımı, boş girdi, cosine similarity (özdeş/dik/boş), keyword search, deleteChunks |
-
-**Manuel test kontrol listesi:**
-
-```
-[ ] make up → docker compose ps: tüm servisler Up
-[ ] make migrate → hatasız tamamlanır
-[ ] Admin'de "AI" modda chatbot oluştur
-[ ] URL kaynağı ekle → chatbot_chunks tablosunda satırlar görünür
-[ ] Widget embed et, AI'a mesaj gönder → yanıt döner
-[ ] "Live" modda mesaj gönder → waiting:true, admin inbox'ta görünür
-[ ] Admin inbox'tan yanıt yaz → widget'ta polling ile görünür
-[ ] "Hybrid" modda tetikleyici kelime yaz → status='open' olur
-[ ] Admin inbox → "Devral" → status='agent' olur
-[ ] Farklı domaindan istek → 403 (allowed_domains allowlist testi)
-[ ] 31 hızlı istek → 429 rate limit
-[ ] <script> içeren mesaj gönder → DB'de temiz metin saklanır
-[ ] php artisan test → 19/19 yeşil
-```
+| Test class | Coverage |
+|------------|----------|
+| `ChatApiTest` | init, AI reply, live waiting, invalid key 404, inactive bot 404, closed conversation 422, polling, hybrid handoff, rate limit 429, XSS sanitization |
+| `RagServiceTest` | chunk splitting, overlap, empty input, cosine similarity, keyword search, chunk deletion |
 
 ---
 
 ## Production Deployment
 
-### Sunucu Gereksinimleri
+### Server Requirements
+
 - Ubuntu 22.04 LTS
 - PHP 8.3 + php-fpm, Nginx, MySQL 8.0, Redis, Supervisor, Composer 2
 
@@ -315,7 +292,7 @@ chown -R www-data:www-data storage bootstrap/cache
 chmod -R 775 storage bootstrap/cache
 ```
 
-Veya `deploy/deploy.sh` ile otomatik deploy:
+Or use the included script:
 
 ```bash
 bash deploy/deploy.sh
@@ -326,12 +303,12 @@ bash deploy/deploy.sh
 ```bash
 cp deploy/nginx/chatbot.conf /etc/nginx/sites-available/chatbot
 ln -s /etc/nginx/sites-available/chatbot /etc/nginx/sites-enabled/
-# server_name ve root yolunu düzenle
-certbot --nginx -d siteniz.com
+# Edit server_name and root path, then:
+certbot --nginx -d your-domain.com
 nginx -t && systemctl reload nginx
 ```
 
-### Supervisor
+### Supervisor (Queue Worker + Scheduler)
 
 ```bash
 cp deploy/supervisor/chatbot-queue.conf /etc/supervisor/conf.d/
@@ -340,33 +317,17 @@ supervisorctl reread && supervisorctl update
 supervisorctl start chatbot-queue:* chatbot-scheduler
 ```
 
-### Smoke Test
-
-```bash
-# Widget JS çalışıyor mu?
-curl https://siteniz.com/api/chatbot/{api_key}/widget | head -3
-
-# Init endpoint çalışıyor mu?
-curl -X POST https://siteniz.com/api/chat/{api_key}/init
-
-# Queue worker aktif mi?
-supervisorctl status
-
-# Scheduler aktif mi?
-php artisan schedule:list
-```
-
 ### Production `.env`
 
 ```env
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://siteniz.com
+APP_URL=https://your-domain.com
 
 DB_HOST=127.0.0.1
 DB_DATABASE=chatbot
 DB_USERNAME=chatbot
-DB_PASSWORD=<güçlü_şifre>
+DB_PASSWORD=<strong_password>
 
 REDIS_HOST=127.0.0.1
 QUEUE_CONNECTION=redis
@@ -375,4 +336,20 @@ CACHE_STORE=redis
 AI_CHAT_PROVIDER=claude
 ANTHROPIC_API_KEY=sk-ant-...
 AI_EMBEDDING_PROVIDER=none
+```
+
+### Smoke Tests
+
+```bash
+# Widget JS is served
+curl https://your-domain.com/api/chatbot/{api_key}/widget | head -3
+
+# Init endpoint responds
+curl -X POST https://your-domain.com/api/chat/{api_key}/init
+
+# Queue worker is running
+supervisorctl status
+
+# Scheduler is registered
+php artisan schedule:list
 ```

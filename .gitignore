@@ -21,3 +21,18 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Internal documentation (not for public release)
+/docs
+
+# Logs
+/storage/logs/*.log
+/storage/logs/*.log.*
+
+# Uploaded files
+/storage/app/private/chatbot-pdfs/
+
+# SQLite (dev only — production uses MySQL)
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
